@@ -40,5 +40,7 @@ links:
 screenshots:
   - path: docs/screenshots/camp/01-suggestions.png
     caption: "The competencies the model suggests for an assignment, each with the reason it gives, ready to add"
-  - path: docs/screenshots/camp/02-activity-form.png
+  - path: docs/screenshots/camp/02-applied.png
+    caption: "After adding, the chosen competencies are selected in the activity's competencies field, ready to save"
+  - path: docs/screenshots/camp/03-activity-form.png
     caption: "The assignment form with a Suggest competencies with AI button beside the competencies picker"
