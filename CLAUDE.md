@@ -133,7 +133,10 @@ a path where the provider is never called.
   becomes unusable.
 - `form-autocomplete.js` exports only `enhance`/`enhanceField`, and `enhanceField()` returns `false`
   on an already-enhanced select (`:1184-1189`) — a second call is a no-op, so the chips cannot be
-  refreshed that way.
+  refreshed that way. The widget has no listener for outside changes to the select either, on 5.1,
+  5.2 or 5.3: `syncChips()` in `suggest.js` redraws the chips through core's own
+  `core/form_autocomplete_selection_items` template on every change event of the select, and
+  Apply dispatches one.
 - `local_dimensions_browse_structure` **cannot enumerate frameworks**: it requires a `frameworkid`
   and returns `{items, total}`. Frameworks come from `core_competency_list_competency_frameworks`
   with the real context and `includes: 'parents'`, which is what `tool_lp`'s own picker uses.
