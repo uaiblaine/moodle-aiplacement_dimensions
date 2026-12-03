@@ -1,7 +1,8 @@
 # Release hygiene — `git archive HEAD` builds the install zip, so every tracked
 # path lands in the package unless it is export-ignore'd here.
-# lang/pt_br stays in git but not in the zip: the plugins directory accepts only
-# English strings in a package, and translations reach sites through AMOS.
+# lang/ ships whole, lang/pt_br included: sites install from GitHub downloads and
+# release zips. The plugins directory's English-only package is built on request
+# with `mdl release-check --marketplace`, never by export-ignoring a language here.
 #
 # Verify with:  git check-attr export-ignore -- <path>
 
@@ -12,5 +13,4 @@ docs                  export-ignore
 .gitattributes        export-ignore
 CLAUDE.md             export-ignore
 /.mdlshield          export-ignore
-/lang/pt_br           export-ignore
 /mutations            export-ignore
