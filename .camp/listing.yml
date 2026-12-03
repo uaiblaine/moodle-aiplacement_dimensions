@@ -1,0 +1,44 @@
+# CAMP listing (camp-registry.org): read with its screenshots from git at each `v*` tag.
+# Validate with `mdl camp lint`; the screenshots block is rewritten by `mdl shots` from
+# docs/screenshots/shots.json. Template: moodle-dev/templates/camp/listing.yml.
+name: AI competency suggestions
+summary: "A button on the activity form that asks your AI provider which competencies from a chosen framework the activity covers, and adds them in one click."
+description: |
+  An AI placement for Moodle's core AI subsystem. A teacher editing an activity presses
+  "Suggest competencies with AI" beside the competencies picker, chooses a competency framework
+  and, optionally, some of its branches, and the site's configured AI provider replies with the
+  competencies the activity's description covers, each with a short reason. One click adds the
+  selected ones to the course and to the activity's competencies field. Nothing is written until
+  the activity form itself is saved.
+
+  - **The model returns positions, not names**: the prompt carries a numbered list of at most 200
+    candidate competencies, and the answer is mapped back to real competency records, so a
+    suggestion can never name a competency that does not exist.
+  - **Honours core's AI switches**: the placement and its `generate_text` action, the provider,
+    the per-course and per-activity AI opt-outs, and the user's acceptance of the AI policy.
+
+  Requires Moodle 5.1 or later (5.1, 5.2 and 5.3) and `local_dimensions`, from its branch for
+  your Moodle version, which supplies the framework and branch pickers and the course link. It
+  needs an AI provider with the `generate_text` action configured at Site administration > AI.
+  The plugin never contacts an external service itself: the request goes through `core_ai` to the
+  provider an administrator chose. Once installed, an administrator must enable the placement at
+  Site administration > AI > AI placements, and competencies must be enabled on the site.
+
+  The plugin owns no database tables and has no site settings of its own. Capability:
+  `aiplacement/dimensions:suggest` (editing teachers and managers), checked together with core's
+  competency and activity management capabilities. What is sent to the provider: the plugin's
+  instruction text, the activity description as it is in the editor (cut at 20,000 characters)
+  and the short names of the candidate competencies; no user name, email or profile data. Core
+  keeps a record of each request (`ai_action_register`, `ai_action_generate_text`) and handles it
+  in data requests; the plugin's own privacy provider is a null provider.
+labels:
+  - fully-free
+links:
+  docs: https://github.com/uaiblaine/moodle-aiplacement_dimensions#readme
+  issues: https://github.com/uaiblaine/moodle-aiplacement_dimensions/issues
+  changelog: https://github.com/uaiblaine/moodle-aiplacement_dimensions/blob/main/CHANGELOG.md
+screenshots:
+  - path: docs/screenshots/camp/01-suggestions.png
+    caption: "The competencies the model suggests for an assignment, each with the reason it gives, ready to add"
+  - path: docs/screenshots/camp/02-activity-form.png
+    caption: "The assignment form with a Suggest competencies with AI button beside the competencies picker"
