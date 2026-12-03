@@ -1,0 +1,143 @@
+[
+  {
+    "name": "suggestions",
+    "user": "admin",
+    "theme": "boost",
+    "url": "/course/modedit.php?update=856",
+    "caption": "The competencies the model suggests for an assignment, each with the reason it gives, ready to add",
+    "camp": true,
+    "viewport": "1440x1440",
+    "actions": [
+      {
+        "click": "a.collapseexpand"
+      },
+      {
+        "wait": 1000
+      },
+      {
+        "hover": "#id_competency_rule"
+      },
+      {
+        "click": "[data-action=\"aiplacement-dimensions-suggest\"]"
+      },
+      {
+        "wait-for": "#aiplacement-dimensions-framework"
+      },
+      {
+        "wait-for": "[data-region=\"branch\"]"
+      },
+      {
+        "wait": 500
+      },
+      {
+        "hover": "#id_competency_rule"
+      },
+      {
+        "click": "[data-action=\"aiplacement-dimensions-run\"]"
+      },
+      {
+        "wait-for": "[data-action=\"aiplacement-dimensions-apply\"]"
+      },
+      {
+        "wait": 500
+      },
+      {
+        "hover": "#id_competenciessection ~ fieldset:last-of-type"
+      },
+      {
+        "wait": 500
+      }
+    ],
+    "clip": "#id_competenciessection",
+    "pad": 6
+  },
+  {
+    "name": "applied",
+    "user": "admin",
+    "theme": "boost",
+    "url": "/course/modedit.php?update=856",
+    "caption": "After adding, the chosen competencies are selected in the activity's competencies field, ready to save",
+    "camp": true,
+    "viewport": "1440x1440",
+    "actions": [
+      {
+        "click": "a.collapseexpand"
+      },
+      {
+        "wait": 1000
+      },
+      {
+        "hover": "#id_competency_rule"
+      },
+      {
+        "click": "[data-action=\"aiplacement-dimensions-suggest\"]"
+      },
+      {
+        "wait-for": "#aiplacement-dimensions-framework"
+      },
+      {
+        "wait-for": "[data-region=\"branch\"]"
+      },
+      {
+        "wait": 500
+      },
+      {
+        "hover": "#id_competency_rule"
+      },
+      {
+        "click": "[data-action=\"aiplacement-dimensions-run\"]"
+      },
+      {
+        "wait-for": "[data-action=\"aiplacement-dimensions-apply\"]"
+      },
+      {
+        "wait": 500
+      },
+      {
+        "click": "[data-action=\"aiplacement-dimensions-apply\"]"
+      },
+      {
+        "wait-for": ".aiplacement-dimensions-applied"
+      },
+      {
+        "wait-for": "#id_competenciessection .form-autocomplete-selection [role=\"option\"]"
+      },
+      {
+        "wait": 500
+      },
+      {
+        "hover": "#id_competenciessection ~ fieldset:last-of-type"
+      },
+      {
+        "wait": 500
+      }
+    ],
+    "clip": "#id_competenciessection",
+    "pad": 6
+  },
+  {
+    "name": "activity-form",
+    "user": "admin",
+    "theme": "boost",
+    "url": "/course/modedit.php?update=856",
+    "caption": "The assignment form with a Suggest competencies with AI button beside the competencies picker",
+    "camp": true,
+    "viewport": "1440x1440",
+    "actions": [
+      {
+        "click": "a.collapseexpand"
+      },
+      {
+        "wait": 1000
+      },
+      {
+        "wait-for": "[data-action=\"aiplacement-dimensions-suggest\"]"
+      },
+      {
+        "wait": 800
+      }
+    ],
+    "clip": "#id_competenciessection",
+    "pad": 6
+  }
+]

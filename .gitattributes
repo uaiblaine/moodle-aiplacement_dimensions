@@ -14,3 +14,4 @@ docs                  export-ignore
 CLAUDE.md             export-ignore
 /.mdlshield          export-ignore
 /mutations            export-ignore
+/.camp                export-ignore
