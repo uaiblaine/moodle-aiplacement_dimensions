@@ -368,7 +368,68 @@ function(Ajax, Templates, Notification, Str) {
     };
 
     /**
+     * Make the competencies field's visible chips match its select.
+     *
+     * core/form-autocomplete renders the chips only from its own handlers and keeps
+     * no listener for outside changes to the select (lib/amd/src/form-autocomplete.js,
+     * identical on 5.1, 5.2 and 5.3), and enhanceField() is a no-op on an
+     * already-enhanced select. So the chips are re-rendered here through the same
+     * core/form_autocomplete_selection_items template core renders them with, built
+     * the way its rebuildOptions() builds them: every selected option with a
+     * non-empty label, the label being data-html or the option's own HTML.
+     *
+     * The widget's own chip handlers are delegated on the selection region, so the
+     * replaced chips still deselect on click. Its private list of rendered items
+     * stays as it was, and it re-renders from the select on its next change in all
+     * but one case: when that list and the new selection are both empty, which is
+     * a chip added here onto an empty field and then removed. That is why this also
+     * runs on every change event of the select, core's own included: after core has
+     * rendered, the chips already match and nothing happens.
+     *
+     * @param {HTMLSelectElement} select The form's competencies select.
+     * @return {Promise} Resolves once the chips match the select.
+     */
+    var syncChips = function(select) {
+        var region = select.parentElement.querySelector('.form-autocomplete-selection[role="listbox"]');
+        if (!region) {
+            // Not enhanced (yet): core renders the chips from the select itself.
+            return Promise.resolve();
+        }
+        var items = Array.prototype.filter.call(select.options, function(option) {
+            return option.selected;
+        }).map(function(option) {
+            return {label: option.dataset.html || option.innerHTML, value: option.value};
+        }).filter(function(item) {
+            return item.label !== '';
+        });
+        var shown = Array.prototype.map.call(region.querySelectorAll('[role="option"]'), function(chip) {
+            return chip.dataset.value;
+        });
+        var wanted = items.map(function(item) {
+            return item.value;
+        });
+        if (shown.join(',') === wanted.join(',')) {
+            return Promise.resolve();
+        }
+        // The empty-state text is core's default, which tool_lp's competencies element keeps.
+        return Str.get_string('noselection', 'form').then(function(noselection) {
+            return Templates.renderForPromise('core/form_autocomplete_selection_items', {
+                items: items,
+                noSelectionString: noselection
+            });
+        }).then(function(rendered) {
+            Templates.replaceNodeContents(region, rendered.html, rendered.js);
+            return rendered;
+        });
+    };
+
+    /**
      * Link the checked suggestions to the course and select them in the form.
+     *
+     * Once every request has settled, one change event is dispatched on the select
+     * if anything was added, as core's autocomplete does after its own selections:
+     * it marks the form changed for core_form/changechecker, so leaving the page
+     * unsaved warns, and the change listener in init() redraws the chips.
      *
      * @param {Number} courseId The course id.
      * @return {Promise} Resolves with one outcome record per suggestion.
@@ -394,20 +455,24 @@ function(Ajax, Templates, Notification, Str) {
             }).catch(function() {
                 return {pick: pick, ok: false};
             });
-        }));
+        })).then(function(results) {
+            var select = document.querySelector(SELECTORS.COMPETENCIES);
+            var added = results.some(function(result) {
+                return result.ok;
+            });
+            if (select && added) {
+                select.dispatchEvent(new Event('change', {bubbles: true}));
+            }
+            return results;
+        });
     };
 
     /**
      * Report the outcome by replacing the drawer body.
      *
-     * The form-autocomplete widget that renders the visible chips for the
-     * competencies select has no listener for external changes to the select,
-     * and re-running core/form-autocomplete's enhanceField() on an
-     * already-enhanced select is a no-op: it checks originalSelect.data('enhanced')
-     * and returns immediately (lib/amd/src/form-autocomplete.js:1184-1189), before
-     * it would ever refresh the chip list. So the chips are left exactly as they
-     * were, and the applied competencies are still correctly present in the
-     * select's option list either way.
+     * The notice says the added competencies are selected in the field below; the
+     * chips showing them are redrawn by syncChips(), from the change event
+     * applyPicks() dispatches.
      *
      * The notice replaces the drawer body rather than being inserted after the
      * launch button. Inserting after meant a user scrolled down a long
@@ -487,6 +552,11 @@ function(Ajax, Templates, Notification, Str) {
              * the drawer body never accumulates duplicate listeners on the select.
              */
             document.addEventListener('change', function(e) {
+                var competencies = e.target.closest(SELECTORS.COMPETENCIES);
+                if (competencies) {
+                    syncChips(competencies).catch(Notification.exception);
+                    return;
+                }
                 var select = e.target.closest(SELECTORS.FRAMEWORK);
                 if (!select) {
                     return;

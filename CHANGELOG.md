@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- After "Add selected", the "Course competencies" field now shows the added competencies as
+  chips, as the notice says. They were selected in the form and saved, but the field went on
+  showing its old selection (often "No selection") until the page was reloaded. Applying also
+  marks the form as changed, so leaving the page before saving now warns.
+
 ### Changed
 
 - Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
