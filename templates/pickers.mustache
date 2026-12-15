@@ -19,10 +19,11 @@
 
     Framework select plus the branch checkboxes that scope the request.
 
-    branchesshown, branchestotal and branchestruncated describe the root competencies
-    page fetched for the framework currently on screen: the server paginates at 25,
-    so branchestruncated is true whenever branchestotal is larger than branches.length,
-    and the fieldset then carries a notice instead of silently dropping the rest.
+    branchestruncated and branchestruncatedlabel describe the root competencies page
+    fetched for the framework currently on screen: the server paginates at 25, so
+    branchestruncated is true whenever the true total is larger than branches.length, and
+    the fieldset then carries the notice branchestruncatedlabel (built by the module from
+    the two counts) instead of silently dropping the rest.
 
     The wrapper below is a div, not a form, on purpose. This markup is only ever injected
     via body.innerHTML into aiplacement_dimensions/drawer's body, which itself lives inside
@@ -42,9 +43,8 @@
     {
         "frameworks": [{"id": 1, "shortname": "Framework"}],
         "branches": [{"id": 9, "shortname": "Root"}],
-        "branchesshown": 1,
-        "branchestotal": 1,
-        "branchestruncated": false
+        "branchestruncated": true,
+        "branchestruncatedlabel": "Showing 1 of 30 root competencies."
     }
 }}
 <div class="aiplacement-dimensions-pickers">
@@ -62,9 +62,7 @@
             <legend class="h6">{{#str}} brancheslabel, aiplacement_dimensions {{/str}}</legend>
             {{#branchestruncated}}
                 <p class="aiplacement-dimensions-branches-notice small text-muted">
-                    {{#str}} branchestruncated, aiplacement_dimensions,
-                        {"shown": {{#quote}}{{branchesshown}}{{/quote}}, "total": {{#quote}}{{branchestotal}}{{/quote}}}
-                    {{/str}}
+                    {{branchestruncatedlabel}}
                 </p>
             {{/branchestruncated}}
             {{#branches}}

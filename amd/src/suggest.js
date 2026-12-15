@@ -96,21 +96,39 @@ function(Ajax, Templates, Notification, Str) {
     };
 
     /**
+     * Fetch the notice that says the branch list is a page of a longer one.
+     *
+     * The string is built here from the two counts and printed by the template with a double
+     * stash: handing the counts to the template's string helper would print the lang string
+     * unescaped (fleet D200).
+     *
+     * @param {Number} shown How many root competencies the page lists.
+     * @param {Number} total The true count of root competencies on the server.
+     * @return {Promise} Resolves to the notice, or to an empty string when the list is whole.
+     */
+    var loadBranchesNotice = function(shown, total) {
+        if (total <= shown) {
+            return Promise.resolve('');
+        }
+        return Str.get_string('branchestruncated', 'aiplacement_dimensions', {shown: shown, total: total});
+    };
+
+    /**
      * Build the template context shared by the initial render and the branch reload,
      * including the truncation notice fields consumed by the pickers template.
      *
      * @param {Array} frameworks The framework records to list in the select.
      * @param {Array} branches The root competency nodes of the selected framework.
      * @param {Number} branchesTotal The true count of root competencies on the server.
+     * @param {String} truncatedNotice The notice {@see loadBranchesNotice} resolved to.
      * @return {Object} The pickers template context.
      */
-    var buildPickersContext = function(frameworks, branches, branchesTotal) {
+    var buildPickersContext = function(frameworks, branches, branchesTotal, truncatedNotice) {
         return {
             frameworks: frameworks,
             branches: branches,
-            branchesshown: branches.length,
-            branchestotal: branchesTotal,
-            branchestruncated: branchesTotal > branches.length
+            branchestruncated: branchesTotal > branches.length,
+            branchestruncatedlabel: truncatedNotice
         };
     };
 
@@ -130,10 +148,12 @@ function(Ajax, Templates, Notification, Str) {
      * @return {Promise} Resolves once the pickers are in the drawer.
      */
     var renderPickers = function(frameworks, branches, branchesTotal) {
-        return Templates.renderForPromise(
-            'aiplacement_dimensions/pickers',
-            buildPickersContext(frameworks, branches, branchesTotal)
-        ).then(function(rendered) {
+        return loadBranchesNotice(branches.length, branchesTotal).then(function(notice) {
+            return Templates.renderForPromise(
+                'aiplacement_dimensions/pickers',
+                buildPickersContext(frameworks, branches, branchesTotal, notice)
+            );
+        }).then(function(rendered) {
             document.querySelector(SELECTORS.DRAWER).hidden = false;
             document.querySelector(SELECTORS.BODY).innerHTML = rendered.html;
             Templates.runTemplateJS(rendered.js);
@@ -157,10 +177,14 @@ function(Ajax, Templates, Notification, Str) {
      */
     var reloadBranches = function(frameworkId) {
         var token = ++branchRequestToken;
-        return loadBranches(frameworkId).then(function(structure) {
+        var structure = null;
+        return loadBranches(frameworkId).then(function(loaded) {
+            structure = loaded;
+            return loadBranchesNotice(structure.items.length, structure.total);
+        }).then(function(notice) {
             return Templates.renderForPromise(
                 'aiplacement_dimensions/pickers',
-                buildPickersContext([], structure.items, structure.total)
+                buildPickersContext([], structure.items, structure.total, notice)
             );
         }).then(function(rendered) {
             if (token !== branchRequestToken) {
@@ -218,6 +242,48 @@ function(Ajax, Templates, Notification, Str) {
     };
 
     /**
+     * Fetch the sentences of the truncation and discard notices the response asks for.
+     *
+     * They are built here from the response's integers and printed by the template with a
+     * double stash: handing the numbers to the template's string helper would print the
+     * lang string unescaped (fleet D200).
+     *
+     * @param {Object} response The web service response.
+     * @return {Promise} Resolves to {truncated: String, discarded: String}, an empty string
+     *                    for a notice the response does not call for.
+     */
+    var loadNotices = function(response) {
+        var names = [];
+        var requests = [];
+        if (response.truncated) {
+            names.push('truncated');
+            requests.push({
+                key: 'truncatednotice',
+                component: 'aiplacement_dimensions',
+                param: {sent: response.sentcount, total: response.candidatecount}
+            });
+        }
+        if (response.discarded) {
+            names.push('discarded');
+            requests.push({
+                key: 'discardednotice',
+                component: 'aiplacement_dimensions',
+                param: response.discarded
+            });
+        }
+        var notices = {truncated: '', discarded: ''};
+        if (!requests.length) {
+            return Promise.resolve(notices);
+        }
+        return Str.get_strings(requests).then(function(strings) {
+            names.forEach(function(name, index) {
+                notices[name] = strings[index];
+            });
+            return notices;
+        });
+    };
+
+    /**
      * Build the aiplacement_dimensions/suggestions template context shared by the
      * success and provider-failure paths of runSuggestion().
      *
@@ -228,14 +294,16 @@ function(Ajax, Templates, Notification, Str) {
      * then failed, and the user should still be told that.
      *
      * @param {Object} response The web service response.
+     * @param {Object} notices The truncated and discarded sentences {@see loadNotices} resolved to.
      * @return {Object} The template context for aiplacement_dimensions/suggestions.
      */
-    var buildSuggestionsContext = function(response) {
+    var buildSuggestionsContext = function(response, notices) {
         return {
             suggestions: (response.suggestions || []).map(function(suggestion) {
                 return Object.assign({}, suggestion, {json: JSON.stringify(suggestion)});
             }),
             discarded: response.discarded,
+            discardedlabel: notices.discarded,
             undecodable: response.undecodable,
             contenttruncated: response.contenttruncated,
             /*
@@ -246,8 +314,7 @@ function(Ajax, Templates, Notification, Str) {
              */
             nocandidates: response.candidatecount === 0,
             truncated: response.truncated,
-            candidatecount: response.candidatecount,
-            sentcount: response.sentcount,
+            truncatedlabel: notices.truncated,
             // True only on a provider failure; suppresses the "no suggestions" text
             // so the template's own error region (populated below) is what shows.
             providererror: !response.success
@@ -269,7 +336,7 @@ function(Ajax, Templates, Notification, Str) {
      * errormessage is empty. The text is always written with textContent, never
      * innerHTML, since it can carry provider-supplied content.
      *
-     * The three .then() calls below are siblings in a single flat chain, not one
+     * The .then() calls below are siblings in a single flat chain, not one
      * nested inside another: response and errormessage are threaded across them
      * through the closures declared at the top of this function instead of being
      * resolved from inside another .then()'s callback body.
@@ -320,9 +387,14 @@ function(Ajax, Templates, Notification, Str) {
                 // A newer Suggest click started while this request was in flight.
                 return response;
             }
+            return loadNotices(response);
+        }).then(function(notices) {
+            if (token !== suggestRequestToken) {
+                return notices;
+            }
             return Templates.renderForPromise(
                 'aiplacement_dimensions/suggestions',
-                buildSuggestionsContext(response)
+                buildSuggestionsContext(response, notices)
             );
         }).then(function(rendered) {
             if (token !== suggestRequestToken) {

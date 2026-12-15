@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The notices of the suggestion drawer (competencies not sent, answers not matched, and root competencies not
+  listed) are now built by the module from the response's numbers and printed escaped once, not handed to the
+  `{{#str}}` helper (D200, K41). No visible change; a new test scans every template for a string helper that takes
+  a variable, and another renders each notice.
 - Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
   repository: many sites install straight from GitHub. The package for the Moodle plugins
   directory stays English-only and is built apart.
