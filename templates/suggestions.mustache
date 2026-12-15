@@ -31,12 +31,12 @@
     {
         "suggestions": [{"id": 5, "idnumber": "K5", "shortname": "Alpha", "confidence": 0.8,
                          "why": "covers it", "json": "{}"}],
-        "discarded": 0,
+        "discarded": 2,
+        "discardedlabel": "The model returned 2 answer(s) that could not be matched to a competency.",
         "contenttruncated": false,
         "nocandidates": false,
-        "truncated": false,
-        "candidatecount": 12,
-        "sentcount": 12,
+        "truncated": true,
+        "truncatedlabel": "Only the first 12 of 20 competencies were sent to the model.",
         "providererror": false,
         "undecodable": false
     }
@@ -48,13 +48,13 @@
 
 {{#truncated}}
     <div class="alert alert-warning" role="status">
-        {{#str}} truncatednotice, aiplacement_dimensions, {"sent": "{{sentcount}}", "total": "{{candidatecount}}"} {{/str}}
+        {{truncatedlabel}}
     </div>
 {{/truncated}}
 
 {{#discarded}}
     <div class="alert alert-warning" role="status">
-        {{#str}} discardednotice, aiplacement_dimensions, {{discarded}} {{/str}}
+        {{discardedlabel}}
     </div>
 {{/discarded}}
 
