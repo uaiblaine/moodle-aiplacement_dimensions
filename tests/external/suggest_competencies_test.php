@@ -638,6 +638,53 @@ final class suggest_competencies_test extends \advanced_testcase {
     }
 
     /**
+     * A name stays plain on a site that keeps HTML in names, where core returns it as HTML.
+     *
+     * @param string $stored The stored name.
+     * @param string $plain The name the model and the user read.
+     * @return void
+     */
+    #[DataProvider('html_name_provider')]
+    public function test_execute_returns_plain_names_when_core_keeps_html(string $stored, string $plain): void {
+        global $CFG;
+
+        $this->resetAfterTest();
+        $CFG->formatstringstriptags = 0;
+        $this->setAdminUser();
+        $scenario = $this->scenario();
+        $this->accept_policy($scenario['context']);
+        $this->mock_manager('{"picks":[{"n":1}]}');
+        $competency = new \core_competency\competency($scenario['competencyid']);
+        $competency->set('shortname', $stored);
+        $competency->update();
+        filter_set_global_state('mathjaxloader', TEXTFILTER_ON);
+        filter_set_applies_to_strings('mathjaxloader', true);
+        // The premise: what core returns is not the plain name.
+        $context = (new \core_competency\competency_framework($scenario['frameworkid']))->get_context();
+        $this->assertNotSame($plain, format_string($stored, true, ['context' => $context, 'escape' => false]));
+
+        $result = $this->call($scenario);
+
+        $this->assertFalse($result['error']);
+        $this->assertSame($plain, $result['data']['suggestions'][0]['shortname']);
+        $this->assertCount(1, $this->prompts);
+        $this->assertStringContainsString("1. $plain\n", $this->prompts[0]);
+    }
+
+    /**
+     * Names core changes when it keeps HTML in names.
+     *
+     * @return array Name => [stored, plain].
+     */
+    public static function html_name_provider(): array {
+        return [
+            'an ampersand' => ['R & W', 'R & W'],
+            'a filter that wraps the name' => ['Solve \\(x^2\\)', 'Solve \\(x^2\\)'],
+            'a less-than sign PARAM_TEXT would change' => ['Solve &lt;b2', 'Solve <b2'],
+        ];
+    }
+
+    /**
      * A description with nothing to classify is refused before the provider is asked.
      *
      * @param string $content What the editor posts.

@@ -111,7 +111,23 @@ class candidates {
         return array_values(array_map(static fn(\stdClass $record): array => [
             'id' => (int) $record->id,
             'idnumber' => (string) ($record->idnumber ?? ''),
-            'shortname' => format_string((string) ($record->shortname ?? ''), true, $options),
+            'shortname' => self::plain(format_string((string) ($record->shortname ?? ''), true, $options)),
         ], $records));
+    }
+
+    /**
+     * The plain spelling of a name format_string() returned with escaping off.
+     *
+     * With the site setting formatstringstriptags on, the default, that is already plain. With it off,
+     * {@see \core\formatting::format_string()} returns purified HTML, with entities and the filters' own tags.
+     *
+     * @param string $formatted What format_string() returned.
+     * @return string Plain text, not HTML-escaped.
+     */
+    private static function plain(string $formatted): string {
+        if (\core\di::get(\core\formatting::class)->get_striptags()) {
+            return $formatted;
+        }
+        return html_entity_decode(strip_tags($formatted), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 }

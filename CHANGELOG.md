@@ -33,7 +33,8 @@ Version 2026122400.
 - A competency ID number or a provider message with a less-than sign no longer fails the whole
   answer.
 - Competency names go through the site's text filters, so a multilingual name is shown and sent to
-  the model in the current language only.
+  the model in the current language only. They are plain text too on a site that turned off "Remove
+  HTML tags from all activity names".
 - A null parameter of the web service is an invalid parameter error, not a PHP TypeError.
 - README: it said nothing is written to the course until the activity form is saved, and that the
   policy must be accepted for the button to appear.

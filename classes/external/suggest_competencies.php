@@ -314,16 +314,16 @@ class suggest_competencies extends external_api {
             'success' => new external_value(PARAM_BOOL, 'Whether the model was reached successfully'),
             'errorcode' => new external_value(PARAM_INT, 'Provider error code, zero when successful'),
             /*
-             * Raw, as core stores or receives them: a value PARAM_TEXT would change, such as an
-             * idnumber with a less-than sign, fails the whole response after the provider was
-             * paid. The template and the module are the ones that escape them.
+             * Raw, as core stores, formats or receives them: a value PARAM_TEXT would change, such as
+             * an idnumber or a name with a less-than sign, fails the whole response after the provider
+             * was paid. The template and the module are the ones that escape them.
              */
             'errormessage' => new external_value(PARAM_RAW, 'Provider error message, empty when successful'),
             'suggestions' => new external_multiple_structure(
                 new external_single_structure([
                     'id' => new external_value(PARAM_INT, 'Competency id'),
                     'idnumber' => new external_value(PARAM_RAW, 'Competency idnumber'),
-                    'shortname' => new external_value(PARAM_TEXT, 'Competency shortname'),
+                    'shortname' => new external_value(PARAM_RAW, 'Competency shortname, plain text'),
                     'confidence' => new external_value(PARAM_FLOAT, 'Model confidence between 0 and 1'),
                     'why' => new external_value(PARAM_TEXT, 'One-sentence rationale'),
                 ]),
