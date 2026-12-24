@@ -34,6 +34,7 @@ $string['dimensions:suggest'] = 'Suggest competencies with AI';
 $string['discardednotice'] = 'The model returned {$a} answer(s) that could not be matched to a competency.';
 $string['error_actiondisabled'] = 'AI competency suggestions are turned off for this activity or course.';
 $string['error_nocontent'] = 'Write the activity description first. The suggestions are based on it.';
+$string['error_nopicks'] = 'Tick at least one competency to add.';
 $string['error_nosuchframework'] = 'That competency framework is not available.';
 $string['error_policynotaccepted'] = 'You need to accept the AI acceptable use policy before asking for suggestions.';
 $string['error_provider'] = 'The AI provider could not complete the request (code {$a}).';

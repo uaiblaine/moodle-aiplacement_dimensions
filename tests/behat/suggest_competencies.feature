@@ -209,6 +209,13 @@ Feature: AI competency suggestions are offered only when they are allowed, and o
     And the AI suggestion service answers request 2 with the competency "Root"
     And I should see "Suggested competencies"
     And the focused element is "[data-region='aiplacement-dimensions-heading']" "css_element"
+    # With nothing ticked the list stays, and nothing is added.
+    And I click on "input[data-region='aiplacement-dimensions-pick']" "css_element"
+    And I press "Add selected"
+    And I should see "Tick at least one competency to add."
+    And I should see "Suggested competencies"
+    And the focused element is "Add selected" "button"
+    And I click on "input[data-region='aiplacement-dimensions-pick']" "css_element"
     And I press "Add selected"
     And I should see "Added to the course and selected below."
     And the focused element is "[data-region='aiplacement-dimensions-heading']" "css_element"

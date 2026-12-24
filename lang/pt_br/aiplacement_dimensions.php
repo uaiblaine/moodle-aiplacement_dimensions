@@ -46,6 +46,7 @@ $string['dimensions:suggest'] = 'Sugerir competências com IA';
 $string['discardednotice'] = 'O modelo retornou {$a} resposta(s) que não puderam ser associadas a nenhuma competência.';
 $string['error_actiondisabled'] = 'As sugestões de competências por IA estão desativadas para esta atividade ou curso.';
 $string['error_nocontent'] = 'Escreva primeiro a descrição da atividade. As sugestões se baseiam nela.';
+$string['error_nopicks'] = 'Marque pelo menos uma competência para adicionar.';
 $string['error_nosuchframework'] = 'Essa estrutura de competências não está disponível.';
 $string['error_policynotaccepted'] = 'Você precisa aceitar a política de uso aceitável de IA antes de pedir sugestões.';
 $string['error_provider'] = 'O provedor de IA não conseguiu concluir a solicitação (código {$a}).';
