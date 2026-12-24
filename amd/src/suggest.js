@@ -51,6 +51,7 @@ define([
         HEADING: '[data-region="aiplacement-dimensions-heading"]',
         NOTICE: '[data-region="aiplacement-dimensions-notice"]',
         NOCONTENT: '[data-region="aiplacement-dimensions-nocontent"]',
+        NOPICKS: '[data-region="aiplacement-dimensions-nopicks"]',
         STATUS: '[data-region="aiplacement-dimensions-status"]',
         WAIT: '[data-region="aiplacement-dimensions-wait"]',
         WAITING: '[data-aiplacement-dimensions-waiting]',
@@ -474,15 +475,17 @@ define([
     };
 
     /**
-     * Say in the pickers that the description has to be written first.
+     * Say in the drawer's current step what has to be done before its button can be used.
      *
+     * @param {String} selector The step's empty alert.
+     * @param {Promise} sentence Resolves to the sentence.
      * @return {Promise} Resolves once the sentence is shown.
      */
-    var showNoContent = function() {
+    var showMissing = function(selector, sentence) {
         var token = operationToken;
         announce('');
-        return Str.get_string('error_nocontent', 'aiplacement_dimensions').then(function(text) {
-            var region = document.querySelector(SELECTORS.NOCONTENT);
+        return sentence.then(function(text) {
+            var region = document.querySelector(selector);
             if (token === operationToken && region) {
                 region.textContent = text;
                 region.hidden = false;
@@ -866,7 +869,10 @@ define([
                     }
                     var content = readContent();
                     if (isBlank(content)) {
-                        showNoContent().catch(Notification.exception);
+                        showMissing(
+                            SELECTORS.NOCONTENT,
+                            Str.get_string('error_nocontent', 'aiplacement_dimensions')
+                        ).catch(Notification.exception);
                         return;
                     }
                     document.querySelector(SELECTORS.NOCONTENT).hidden = true;
@@ -882,6 +888,14 @@ define([
                 if (e.target.closest(SELECTORS.APPLY)) {
                     e.preventDefault();
                     if (pendingOperation) {
+                        return;
+                    }
+                    // Every outcome replaces the suggestions, and asking for them again is another paid request.
+                    if (!document.querySelector(SELECTORS.PICK + ':checked')) {
+                        showMissing(
+                            SELECTORS.NOPICKS,
+                            Str.get_string('error_nopicks', 'aiplacement_dimensions')
+                        ).catch(Notification.exception);
                         return;
                     }
                     var applytoken = begin(

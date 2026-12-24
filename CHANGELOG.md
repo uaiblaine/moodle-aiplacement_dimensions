@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-Version 2026122400.
+Version 2026122401.
 
 ### Added
 
@@ -22,6 +22,8 @@ Version 2026122400.
 
 ### Fixed
 
+- "Add selected" with nothing ticked asks for at least one competency and keeps the list. It replaced the
+  suggestions with an empty result, and getting them back took another paid request.
 - The keyboard focus follows the drawer: it goes to the heading of each step and back to the button
   on close. The button tells whether the drawer is open.
 - A late answer no longer replaces the pickers after the drawer was opened again, closed, or changed
