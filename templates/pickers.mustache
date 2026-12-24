@@ -25,6 +25,12 @@
     the fieldset then carries the notice branchestruncatedlabel (built by the module from
     the two counts) instead of silently dropping the rest.
 
+    hasframeworks is false when no visible framework can be read: there is nothing to ask
+    about, so a sentence takes the place of the select and of the Suggest button.
+
+    The module fills and reveals the empty alert above the button when the activity has no
+    description to classify.
+
     The wrapper below is a div, not a form, on purpose. This markup is only ever injected
     via body.innerHTML into aiplacement_dimensions/drawer's body, which itself lives inside
     the activity edit page's own <form> (see lib.php: the drawer is a MoodleQuickForm static
@@ -41,6 +47,7 @@
 
     Example context (json):
     {
+        "hasframeworks": true,
         "frameworks": [{"id": 1, "shortname": "Framework"}],
         "branches": [{"id": 9, "shortname": "Root"}],
         "branchestruncated": true,
@@ -48,6 +55,17 @@
     }
 }}
 <div class="aiplacement-dimensions-pickers">
+    <h4 class="h5" tabindex="-1" data-region="aiplacement-dimensions-heading">
+        {{#str}} pickersheading, aiplacement_dimensions {{/str}}
+    </h4>
+
+    {{^hasframeworks}}
+        <p class="text-muted" data-region="aiplacement-dimensions-notice">
+            {{#str}} noframeworks, aiplacement_dimensions {{/str}}
+        </p>
+    {{/hasframeworks}}
+
+    {{#hasframeworks}}
     <div class="mb-3">
         <label class="form-label" for="aiplacement-dimensions-framework">
             {{#str}} frameworklabel, aiplacement_dimensions {{/str}}
@@ -75,7 +93,9 @@
         </fieldset>
     {{/branches.length}}
 
+    <div class="alert alert-warning" data-region="aiplacement-dimensions-nocontent" hidden></div>
     <button type="button" class="btn btn-primary" data-action="aiplacement-dimensions-run">
         {{#str}} runbutton, aiplacement_dimensions {{/str}}
     </button>
+    {{/hasframeworks}}
 </div>

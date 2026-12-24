@@ -18,6 +18,7 @@ namespace aiplacement_dimensions\external;
 
 use aiplacement_dimensions\local\prompt;
 use core_ai\aiactions\generate_text;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Tests for the suggest_competencies web service.
@@ -29,14 +30,18 @@ use core_ai\aiactions\generate_text;
  * @covers     \aiplacement_dimensions\external\suggest_competencies
  */
 final class suggest_competencies_test extends \advanced_testcase {
+    /** @var string[] The prompts the mocked manager was asked to send, one per provider call. */
+    private array $prompts = [];
+
     /**
      * Install a mocked AI manager returning the given generated content.
      *
      * @param string $generated The content the model is pretending to return.
      * @param bool $success Whether the provider call succeeded.
+     * @param string $errormessage What the provider says when it fails.
      * @return void
      */
-    private function mock_manager(string $generated, bool $success = true): void {
+    private function mock_manager(string $generated, bool $success = true, string $errormessage = 'Rate limited'): void {
         // The response_base::__construct() (ai/classes/aiactions/responses/response_base.php:58) throws a
         // coding_exception when success is false unless BOTH errorcode and error (the error name) are
         // non-empty; error is required here for that reason even though this test only asserts errorcode.
@@ -44,7 +49,7 @@ final class suggest_competencies_test extends \advanced_testcase {
             success: $success,
             errorcode: $success ? 0 : 429,
             error: $success ? '' : 'error_ratelimited',
-            errormessage: $success ? '' : 'Rate limited'
+            errormessage: $success ? '' : $errormessage
         );
         if ($success) {
             $response->set_response_data([
@@ -54,7 +59,11 @@ final class suggest_competencies_test extends \advanced_testcase {
         }
 
         $mock = $this->createMock(\core_ai\manager::class);
-        $mock->method('process_action')->willReturn($response);
+        $this->prompts = [];
+        $mock->method('process_action')->willReturnCallback(function (generate_text $action) use ($response) {
+            $this->prompts[] = $action->get_configuration('prompttext');
+            return $response;
+        });
         $mock->method('is_action_enabled')->willReturn(true);
         $mock->method('is_action_enabled_in_context')->willReturn(true);
         $mock->method('get_providers_for_actions')->willReturn([
@@ -524,5 +533,173 @@ final class suggest_competencies_test extends \advanced_testcase {
         $result = $this->call($scenario, ['courseid' => $other->id]);
 
         $this->assertTrue($result['error']);
+    }
+
+    /**
+     * A hidden framework is refused like one that does not exist, before the provider is asked.
+     *
+     * Core refuses to add any of its competencies to a course, so an answer could not be used.
+     *
+     * @return void
+     */
+    public function test_execute_refuses_a_hidden_framework(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $scenario = $this->scenario();
+        $this->accept_policy($scenario['context']);
+        $this->mock_manager('{"picks":[{"n":1}]}');
+        $framework = new \core_competency\competency_framework($scenario['frameworkid']);
+
+        $framework->set('visible', 0);
+        $framework->update();
+        $result = $this->call($scenario);
+
+        $this->assertTrue($result['error']);
+        $this->assertSame('error_nosuchframework', $result['exception']->errorcode);
+        $this->assertCount(0, $this->prompts);
+
+        // Control: the same framework, shown again.
+        $framework->set('visible', 1);
+        $framework->update();
+        $result = $this->call($scenario);
+
+        $this->assertFalse($result['error']);
+        $this->assertCount(1, $result['data']['suggestions']);
+        $this->assertCount(1, $this->prompts);
+    }
+
+    /**
+     * An idnumber PARAM_TEXT would change comes back as stored, not as a failed response.
+     *
+     * @return void
+     */
+    public function test_execute_returns_an_idnumber_with_a_less_than_sign(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $scenario = $this->scenario();
+        $this->accept_policy($scenario['context']);
+        $this->mock_manager('{"picks":[{"n":1}]}');
+        $competency = new \core_competency\competency($scenario['competencyid']);
+        $competency->set('idnumber', 'N<B2');
+        $competency->update();
+        $this->assertNotSame('N<B2', clean_param('N<B2', PARAM_TEXT));
+
+        $result = $this->call($scenario);
+
+        $this->assertFalse($result['error']);
+        $this->assertSame('N<B2', $result['data']['suggestions'][0]['idnumber']);
+    }
+
+    /**
+     * A provider message PARAM_TEXT would change still reaches the user.
+     *
+     * @return void
+     */
+    public function test_execute_returns_a_provider_message_with_a_less_than_sign(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $scenario = $this->scenario();
+        $this->accept_policy($scenario['context']);
+        $this->mock_manager('', false, 'Tokens left <n');
+
+        $result = $this->call($scenario);
+
+        $this->assertFalse($result['error']);
+        $this->assertSame('Tokens left <n', $result['data']['errormessage']);
+    }
+
+    /**
+     * A multilingual name reaches the model and the user in the current language only.
+     *
+     * @return void
+     */
+    public function test_execute_filters_competency_names(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $scenario = $this->scenario();
+        $this->accept_policy($scenario['context']);
+        $this->mock_manager('{"picks":[{"n":1}]}');
+        $name = '<span lang="en" class="multilang">R & W</span><span lang="pt_br" class="multilang">Ler</span>';
+        $competency = new \core_competency\competency($scenario['competencyid']);
+        $competency->set('shortname', $name);
+        $competency->update();
+        filter_set_global_state('multilang', TEXTFILTER_ON);
+        filter_set_applies_to_strings('multilang', true);
+
+        $result = $this->call($scenario);
+
+        $this->assertFalse($result['error']);
+        // Plain, not escaped: the template and the option that show it do that.
+        $this->assertSame('R & W', $result['data']['suggestions'][0]['shortname']);
+        $this->assertCount(1, $this->prompts);
+        $this->assertStringContainsString("1. R & W\n", $this->prompts[0]);
+        $this->assertStringNotContainsString('Ler', $this->prompts[0]);
+        $this->assertStringNotContainsString('multilang', $this->prompts[0]);
+    }
+
+    /**
+     * A description with nothing to classify is refused before the provider is asked.
+     *
+     * @param string $content What the editor posts.
+     * @return void
+     */
+    #[DataProvider('blank_content_provider')]
+    public function test_execute_refuses_blank_content(string $content): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $scenario = $this->scenario();
+        $this->accept_policy($scenario['context']);
+        $this->mock_manager('{"picks":[]}');
+
+        $result = $this->call($scenario, ['content' => $content]);
+
+        $this->assertTrue($result['error']);
+        $this->assertSame('error_nocontent', $result['exception']->errorcode);
+        $this->assertCount(0, $this->prompts);
+
+        // Control: the same markup around a word, or an image, is asked about.
+        foreach (['x', '<img src="cell.png" alt="A plant cell">'] as $index => $something) {
+            $result = $this->call($scenario, ['content' => $content . $something]);
+            $this->assertFalse($result['error']);
+            $this->assertCount($index + 1, $this->prompts);
+        }
+    }
+
+    /**
+     * What an editor posts for an empty description.
+     *
+     * @return array Name => [content].
+     */
+    public static function blank_content_provider(): array {
+        return [
+            'nothing' => [''],
+            'white space' => [" \n\t"],
+            'an empty paragraph' => ['<p></p>'],
+            'a line break' => ['<p dir="ltr"><br></p>'],
+            'an entity space' => ['<p>&nbsp;</p>'],
+            'a no-break space' => ["<p>\u{00A0}</p>"],
+        ];
+    }
+
+    /**
+     * A null where an id or the content is expected is a parameter error, not a TypeError.
+     *
+     * @return void
+     */
+    public function test_execute_refuses_a_null_parameter(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $scenario = $this->scenario();
+        $this->accept_policy($scenario['context']);
+        $this->mock_manager('{"picks":[]}');
+
+        foreach (['cmid', 'courseid', 'frameworkid', 'content'] as $name) {
+            $result = $this->call($scenario, [$name => null]);
+            $this->assertTrue($result['error'], $name);
+            $this->assertSame('invalidparameter', $result['exception']->errorcode, $name);
+        }
+
+        // Control: the same call with every value.
+        $this->assertFalse($this->call($scenario)['error']);
     }
 }

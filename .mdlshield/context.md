@@ -14,8 +14,9 @@ no database tables of its own.**
 - Site administrators decide whether any of this runs. The placement must be enabled in
   Site administration (`\core\plugininfo\aiplacement::is_plugin_enabled()`, which defaults to
   off), the `generate_text` action must be enabled for it, a provider must be configured for
-  that action, and the user must have accepted the AI usage policy. The per-course and
-  per-activity AI switches (`is_action_enabled_in_context()`) are honoured.
+  that action, and the user must have accepted the AI usage policy, which the button asks for
+  through core's own policy dialogue. The per-course and per-activity AI switches
+  (`is_action_enabled_in_context()`) are honoured.
 - The one plugin capability is `aiplacement/dimensions:suggest` (`captype` read, module
   context, default `manager` and `editingteacher`, no `riskbitmask`). Every call also needs
   `moodle/competency:coursecompetencymanage` in the activity, and
@@ -58,8 +59,8 @@ no database tables of its own.**
   `moodle/course:manageactivities`; the code states this as a known limit.
 - **Two AI switches are checked on purpose** (placement enabled, and action enabled); the
   action check alone defaults to on.
-- **The framework is authorised in its own context**, and "not found" and "not permitted"
-  raise the same error, so the candidate count is not an enumeration oracle.
+- **The framework is authorised in its own context**, and "not found", "not permitted" and
+  "hidden" raise the same error, so the candidate count is not an enumeration oracle.
 - **The module competency link is never written by this plugin**, because saving the form
   would remove it. No page reload is used, to keep the teacher's unsaved content.
 - **A provider failure is returned as data** (`success` false, `errorcode`, `errormessage`),

@@ -13,8 +13,15 @@ and, optionally, one or more branches to scope the request. Submitting the drawe
 activity's introduction text, together with the numbered list of candidate competencies, to the
 site's configured AI provider (`aiplacement_dimensions_suggest_competencies`, in
 `classes/external/suggest_competencies.php`), which replies with a short list of picks. Each
-resolved suggestion can be added to the course and selected in the activity's own competencies
-field with one click; nothing is written to the course until the activity form itself is saved.
+resolved suggestion can be added with one click. That links the competency to the course at once,
+and the link stays if the activity form is then left without saving; the competency is also
+selected in the activity's own competencies field, and is linked to the activity when the form is
+saved.
+
+The first time, the button shows core's AI usage policy, the same dialogue core's own placements
+use, and the drawer opens when the teacher accepts it. The drawer lists only visible frameworks,
+since core refuses to add a competency of a hidden one to a course, and it asks for an activity
+description before it sends anything.
 
 The suggestion logic lives in `classes/local/candidates.php` (fetching the scoped competency
 subtree), `classes/local/prompt.php` (building the numbered candidate list and instruction text,
@@ -38,9 +45,12 @@ provider makes the call fail inside `core_ai`), so nothing here is only a client
 - The `generate_text` action must be enabled for this placement specifically (a separate toggle
   from the two above).
 - AI tools must not be turned off for the course, or for the specific activity.
-- The current user needs the capabilities listed under *Capabilities* below, and must have
-  accepted the AI acceptable use policy.
+- The current user needs the capabilities listed under *Capabilities* below.
 - Competency-based education (`core_competency`) must itself be enabled site-wide.
+
+The AI usage policy is not one of these conditions: the button is there for a user who has not
+accepted it yet, and pressing it is how they do. The server refuses a request from anybody who has
+not accepted.
 
 If a fresh install shows no button anywhere, the most likely causes, in order, are the placement
 toggle and the missing provider.
@@ -91,7 +101,8 @@ The prompt holds:
   to the first 20,000 characters. It is read from the open form, so it may not have been saved
   yet;
 - the short names of the candidate competencies of the chosen framework or branches, numbered,
-  at most 200 of them (`prompt::DEFAULT_BUDGET`). Competency ids and idnumbers are not sent.
+  at most 200 of them (`prompt::DEFAULT_BUDGET`), in the requesting user's language when a
+  multi-language filter applies to names. Competency ids and idnumbers are not sent.
 
 The plugin puts no user name, email or other profile data in the prompt. `core_ai` hands the
 request's user id and context to the provider plugin, and what that plugin adds to the call it

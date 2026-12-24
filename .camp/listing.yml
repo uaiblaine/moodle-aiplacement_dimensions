@@ -8,8 +8,8 @@ description: |
   "Suggest competencies with AI" beside the competencies picker, chooses a competency framework
   and, optionally, some of its branches, and the site's configured AI provider replies with the
   competencies the activity's description covers, each with a short reason. One click adds the
-  selected ones to the course and to the activity's competencies field. Nothing is written until
-  the activity form itself is saved.
+  selected ones to the course at once and to the activity's competencies field; the link to the
+  activity is made when the form is saved.
 
   - **The model returns positions, not names**: the prompt carries a numbered list of at most 200
     candidate competencies, and the answer is mapped back to real competency records, so a

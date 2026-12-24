@@ -19,13 +19,22 @@
 
     The entry point rendered inside tool_lp's competencies section.
 
+    The status region is here, outside the drawer, because a live region announces only when
+    it was already on the page, and not hidden, before its text changed. The drawer starts
+    hidden. The module writes progress and results to it.
+
+    The module adds aria-controls to the button: the drawer is another template, and the
+    template lint checks each one alone.
+
     Example context (json):
     {}
 }}
 <div class="aiplacement-dimensions-launch mb-2">
     <button type="button"
             class="btn btn-secondary"
-            data-action="aiplacement-dimensions-suggest">
+            data-action="aiplacement-dimensions-suggest"
+            aria-expanded="false">
         {{#str}} suggestbutton, aiplacement_dimensions {{/str}}
     </button>
+    <div class="visually-hidden" role="status" data-region="aiplacement-dimensions-status"></div>
 </div>

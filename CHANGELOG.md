@@ -6,8 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+Version 2026122400.
+
+### Added
+
+- The first press of "Suggest competencies with AI" shows core's AI usage policy to a user who has
+  not accepted it. Before, the request was refused with a message asking for an acceptance that a
+  site with only this placement enabled offered nowhere.
+- The drawer shows that a request is running: the pressed button waits with a spinner and refuses a
+  second press, and progress and results are written to a status region screen readers announce. Two
+  clicks used to be two paid provider requests.
+- Under the suggestions, a line says that adding links the competencies to the course at once.
+- An empty state when there is no framework to choose, instead of a Suggest button that ended in a
+  technical error.
+
 ### Fixed
 
+- The keyboard focus follows the drawer: it goes to the heading of each step and back to the button
+  on close. The button tells whether the drawer is open.
+- A late answer no longer replaces the pickers after the drawer was opened again, closed, or changed
+  to another framework.
+- Hidden frameworks are no longer offered, and the service refuses them: core lets none of their
+  competencies be added to a course.
+- An empty description is refused, in the drawer and in the service, before a provider request is
+  spent on it.
+- A competency ID number or a provider message with a less-than sign no longer fails the whole
+  answer.
+- Competency names go through the site's text filters, so a multilingual name is shown and sent to
+  the model in the current language only.
+- A null parameter of the web service is an invalid parameter error, not a PHP TypeError.
+- README: it said nothing is written to the course until the activity form is saved, and that the
+  policy must be accepted for the button to appear.
 - After "Add selected", the "Course competencies" field now shows the added competencies as
   chips, as the notice says. They were selected in the form and saved, but the field went on
   showing its old selection (often "No selection") until the page was reloaded. Applying also

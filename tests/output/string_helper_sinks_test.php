@@ -47,7 +47,7 @@ final class string_helper_sinks_test extends \advanced_testcase {
      * @return array Name => [template, context, element pattern, key, the string key and its argument].
      */
     public static function notice_provider(): array {
-        $alert = '~<div class="alert alert-warning" role="status">\s*(.*?)\s*</div>~s';
+        $alert = '~<div class="alert alert-warning" data-region="aiplacement-dimensions-notice">\s*(.*?)\s*</div>~s';
         return [
             'truncated' => [
                 'aiplacement_dimensions/suggestions',

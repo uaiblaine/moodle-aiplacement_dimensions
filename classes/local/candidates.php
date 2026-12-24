@@ -17,6 +17,7 @@
 namespace aiplacement_dimensions\local;
 
 use core_competency\competency;
+use core_competency\competency_framework;
 
 /**
  * Fetches the competencies that are in scope for a suggestion request.
@@ -36,6 +37,10 @@ class candidates {
      * framework (everything at parentid = 0) with zero candidates whenever a
      * branch is chosen, since a flat competency has no descendants at all.
      *
+     * The names are filtered for the current language, plain and unescaped: they go to the
+     * prompt, to a template that escapes them and to an option's text. The order stays that of
+     * the stored names.
+     *
      * @param int $frameworkid The competency framework id.
      * @param array $rootids Competency ids whose subtrees are in scope.
      * @return array Rows with keys id, idnumber, shortname, sorted by shortname.
@@ -50,7 +55,7 @@ class candidates {
                 'shortname ASC',
                 'id, idnumber, shortname'
             );
-            return array_values(array_map([self::class, 'row'], $records));
+            return self::rows($records, $frameworkid);
         }
 
         $ids = [];
@@ -87,20 +92,26 @@ class candidates {
             'id, idnumber, shortname'
         );
 
-        return array_values(array_map([self::class, 'row'], $records));
+        return self::rows($records, $frameworkid);
     }
 
     /**
-     * Normalise a database record into a candidate row.
+     * Normalise database records of one framework into candidate rows.
      *
-     * @param \stdClass $record A competency record.
-     * @return array Keys id, idnumber, shortname.
+     * @param array $records Competency records.
+     * @param int $frameworkid The competency framework id.
+     * @return array Rows with keys id, idnumber, shortname, in the order given.
      */
-    private static function row(\stdClass $record): array {
-        return [
+    private static function rows(array $records, int $frameworkid): array {
+        if (!$records) {
+            return [];
+        }
+        $options = ['context' => (new competency_framework($frameworkid))->get_context(), 'escape' => false];
+
+        return array_values(array_map(static fn(\stdClass $record): array => [
             'id' => (int) $record->id,
             'idnumber' => (string) ($record->idnumber ?? ''),
-            'shortname' => (string) ($record->shortname ?? ''),
-        ];
+            'shortname' => format_string((string) ($record->shortname ?? ''), true, $options),
+        ], $records));
     }
 }
