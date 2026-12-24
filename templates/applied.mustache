@@ -17,7 +17,7 @@
 {{!
     @template aiplacement_dimensions/applied
 
-    Outcome notice rendered under the competencies field after applying.
+    Outcome notice that replaces the drawer body after applying.
 
     Example context (json):
     {
@@ -25,7 +25,10 @@
         "failed": []
     }
 }}
-<div class="aiplacement-dimensions-applied alert alert-info" role="status">
+<h4 class="h5" tabindex="-1" data-region="aiplacement-dimensions-heading">
+    {{#str}} outcomeheading, aiplacement_dimensions {{/str}}
+</h4>
+<div class="aiplacement-dimensions-applied alert alert-info" data-region="aiplacement-dimensions-notice">
     {{#added.length}}
         <p class="mb-1">{{#str}} appliedheading, aiplacement_dimensions {{/str}}</p>
         <ul class="mb-0">

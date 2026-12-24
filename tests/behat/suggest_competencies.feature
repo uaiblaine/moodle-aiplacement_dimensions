@@ -1,31 +1,16 @@
 @core_ai @aiplacement @aiplacement_dimensions
-Feature: AI competency suggestions are offered only when they are allowed, and only take effect once saved
-  In order to keep AI use under site control and to only ever change what the user explicitly saves
+Feature: AI competency suggestions are offered only when they are allowed, and only the user adds them
+  In order to keep AI use under site control and to change only what the user chooses
   As a teacher
-  I need the suggestion button to appear only when every gate allows it, and applying a suggestion
-  to take effect only through the activity form's own save
+  I need the suggestion button to appear only when every gate allows it, a chosen suggestion to
+  be linked to the course when I add it, and to the activity only when I save its form
 
-  # The Suggest -> Add selected -> Save path is NOT covered by Behat anywhere in this feature,
-  # on purpose. Making the model return a specific pick would require installing a mocked
-  # \core_ai\manager, and \core\di::set() cannot make that mock visible to the request that
-  # actually runs it: the Behat CLI process and the Selenium-driven site process the browser
-  # talks to are separate PHP processes, so a DI override made from a step definition never
-  # reaches suggest_competencies::execute() when it runs under the browser-driven request (see
-  # the "Don't use get_config ... between selenium and cli process" comment in
-  # lib/behat/lib.php for the same process boundary affecting another kind of shared state).
-  # Core hit this exact wall for its own AI placement and did not solve it either:
-  # ai/placement/courseassist/tests/behat/course_assist_features.feature never triggers an
-  # actual completion, and ai/tests/behat/behat_core_ai.php offers only provider enable/disable
-  # and action-configuration steps, none of them a response stub. Following that precedent, the
-  # single @javascript scenario below stops at the furthest point reachable without a live
-  # provider reply: the drawer opening and its pickers rendering. The suggest-and-apply path
-  # itself, including the save that turns an applied suggestion into a real module link, has
-  # no automated browser coverage, for the same process-boundary reason: a stubbed AI provider
-  # cannot reach the browser-driven site process from this Behat run. That path is covered at
-  # the service level by tests/external/suggest_competencies_test.php (PHPUnit, which runs in
-  # the same process as the code it tests, so its \core_ai\manager mock is genuinely in
-  # effect). The browser path itself remains unverified pending a run against a real site with
-  # a real AI provider.
+  # A stubbed \core_ai\manager set through \core\di::set() cannot reach the site process the
+  # browser talks to, which is not the Behat process. The @javascript scenarios that need an
+  # answer replace the suggestion service in the browser instead (see
+  # tests/behat/behat_aiplacement_dimensions.php): the module, its templates and the web
+  # services of core and local_dimensions are the real ones. What the service itself answers is
+  # covered by tests/external/suggest_competencies_test.php, and a real provider by neither.
 
   Background:
     Given the following "courses" exist:
@@ -121,17 +106,36 @@ Feature: AI competency suggestions are offered only when they are allowed, and o
     Then "Suggest competencies with AI" "button" should not exist
 
   @javascript
-  Scenario: The picker renders the framework select and its branch competencies
-    # This is the furthest point reachable without a live provider reply — see the feature
-    # header for why the suggest-and-apply path is not exercised here. Opening the drawer and
-    # populating its pickers calls only core_competency_list_competency_frameworks and
-    # local_dimensions_browse_structure (amd/src/suggest.js), both real webservices that need
-    # no AI provider response. The provider and the placement toggle both come from the
-    # Background — the same baseline the positive scenario above already proved is enough for
-    # the button to render at all — so only the framework and its competency are added here.
+  Scenario: The AI usage policy is accepted where the suggestions are asked for
+    # Only this placement is enabled, so nothing else on the site offers the policy.
     Given the following "core_competency > frameworks" exist:
       | shortname | idnumber |
       | Framework | fw1      |
+    When I log in as "teacher1"
+    And I am on the "Assignment" "assign activity editing" page
+    And I expand all fieldsets
+    And I press "Suggest competencies with AI"
+    And I click on "Decline" "button" in the "AI usage policy" "dialogue"
+    Then "#aiplacement-dimensions-framework" "css_element" should not exist
+    And I press "Suggest competencies with AI"
+    And I click on "Accept and continue" "button" in the "AI usage policy" "dialogue"
+    And "#aiplacement-dimensions-framework" "css_element" should exist
+    # The acceptance is recorded: the policy is not asked for again.
+    And I reload the page
+    And I expand all fieldsets
+    And I press "Suggest competencies with AI"
+    And "#aiplacement-dimensions-framework" "css_element" should exist
+    And "AI usage policy" "dialogue" should not exist
+
+  @javascript
+  Scenario: The picker renders the visible frameworks and their branch competencies
+    # Opening the drawer calls only core_competency_list_competency_frameworks and
+    # local_dimensions_browse_structure, which need no provider. The provider and the placement
+    # toggle come from the Background.
+    Given the following "core_competency > frameworks" exist:
+      | shortname    | idnumber | visible |
+      | Framework    | fw1      | 1       |
+      | Last year    | fw0      | 0       |
     And the following "core_competency > competencies" exist:
       | shortname | idnumber | competencyframework |
       | Root      | root1    | fw1                 |
@@ -142,7 +146,71 @@ Feature: AI competency suggestions are offered only when they are allowed, and o
     # behat coverage has to expand it before it can set the "Course competencies" field.
     And I expand all fieldsets
     And I press "Suggest competencies with AI"
+    And I click on "Accept and continue" "button" in the "AI usage policy" "dialogue"
     Then "#aiplacement-dimensions-framework" "css_element" should exist
     And I should see "Framework" in the "#aiplacement-dimensions-framework" "css_element"
+    And I should not see "Last year" in the "#aiplacement-dimensions-framework" "css_element"
     And "[data-region='branch']" "css_element" should exist
     And I should see "Root" in the ".aiplacement-dimensions-pickers" "css_element"
+
+  @javascript
+  Scenario: With only a hidden framework there is nothing to ask about
+    Given the following "core_competency > frameworks" exist:
+      | shortname | idnumber | visible |
+      | Last year | fw0      | 0       |
+    When I log in as "teacher1"
+    And I am on the "Assignment" "assign activity editing" page
+    And I expand all fieldsets
+    And I press "Suggest competencies with AI"
+    And I click on "Accept and continue" "button" in the "AI usage policy" "dialogue"
+    Then I should see "There is no competency framework you can use here."
+    And "[data-action='aiplacement-dimensions-run']" "css_element" should not exist
+
+  @javascript
+  Scenario: Suggestions are asked for once, added by the user, and the focus follows each step
+    Given the following "core_competency > frameworks" exist:
+      | shortname | idnumber |
+      | Framework | fw1      |
+    And the following "core_competency > competencies" exist:
+      | shortname | idnumber | competencyframework |
+      | Root      | root1    | fw1                 |
+    # TinyMCE writes to its text area on blur, which a step that sets its content does not cause.
+    And the following "user preferences" exist:
+      | user     | preference | value    |
+      | teacher1 | htmleditor | textarea |
+    When I log in as "teacher1"
+    And I am on the "Assignment" "assign activity editing" page
+    And I expand all fieldsets
+    And the AI suggestion service holds its answers
+    And I press "Suggest competencies with AI"
+    And I click on "Accept and continue" "button" in the "AI usage policy" "dialogue"
+    Then I should see "Choose what to compare the activity with"
+    And "button[aria-expanded='true'][aria-controls='aiplacement-dimensions-drawer']" "css_element" should exist
+    And the focused element is "[data-region='aiplacement-dimensions-heading']" "css_element"
+    # With no description nothing is sent.
+    And I set the field "Description" to ""
+    And I click on "[data-action='aiplacement-dimensions-run']" "css_element"
+    And I should see "Write the activity description first."
+    And the AI suggestion service should have received 0 requests
+    # A waiting button keeps the focus and refuses to be pressed again.
+    And I set the field "Description" to "Cells and their parts"
+    And I click on "[data-action='aiplacement-dimensions-run']" "css_element"
+    And "[data-action='aiplacement-dimensions-run'][aria-disabled='true'] .spinner-border" "css_element" should exist
+    And the focused element is "[data-action='aiplacement-dimensions-run']" "css_element"
+    And I press the enter key
+    And the AI suggestion service should have received 1 request
+    # An answer that arrives after the pickers were opened again is dropped.
+    And I press "Suggest competencies with AI"
+    And "[data-action='aiplacement-dimensions-run']:not([aria-disabled])" "css_element" should exist
+    And the AI suggestion service answers request 1 with the competency "Root"
+    And I click on "[data-action='aiplacement-dimensions-run']" "css_element"
+    And the AI suggestion service should have received 2 requests
+    And I should not see "Suggested competencies"
+    And the AI suggestion service answers request 2 with the competency "Root"
+    And I should see "Suggested competencies"
+    And the focused element is "[data-region='aiplacement-dimensions-heading']" "css_element"
+    And I press "Add selected"
+    And I should see "Added to the course and selected below."
+    And the focused element is "[data-region='aiplacement-dimensions-heading']" "css_element"
+    And I click on "[data-action='aiplacement-dimensions-close']" "css_element"
+    And the focused element is "Suggest competencies with AI" "button"

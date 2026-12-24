@@ -27,10 +27,15 @@
     would otherwise misreport a provider failure as "the model looked and found
     nothing".
 
+    No notice carries a live role: a status element inserted together with its text is not
+    reliably announced. The module copies the text of every element marked as a notice to the
+    status region of aiplacement_dimensions/button.
+
     Example context (json):
     {
         "suggestions": [{"id": 5, "idnumber": "K5", "shortname": "Alpha", "confidence": 0.8,
                          "why": "covers it", "json": "{}"}],
+        "foundlabel": "Suggestions found: 1.",
         "discarded": 2,
         "discardedlabel": "The model returned 2 answer(s) that could not be matched to a competency.",
         "contenttruncated": false,
@@ -41,38 +46,43 @@
         "undecodable": false
     }
 }}
+<h4 class="h5" tabindex="-1" data-region="aiplacement-dimensions-heading">
+    {{#str}} suggestionsheading, aiplacement_dimensions {{/str}}
+</h4>
+
 {{#providererror}}
-    <div class="alert alert-danger aiplacement-dimensions-provider-error" role="alert"
+    <div class="alert alert-danger aiplacement-dimensions-provider-error"
          data-region="aiplacement-dimensions-providererror"></div>
 {{/providererror}}
 
 {{#truncated}}
-    <div class="alert alert-warning" role="status">
+    <div class="alert alert-warning" data-region="aiplacement-dimensions-notice">
         {{truncatedlabel}}
     </div>
 {{/truncated}}
 
 {{#discarded}}
-    <div class="alert alert-warning" role="status">
+    <div class="alert alert-warning" data-region="aiplacement-dimensions-notice">
         {{discardedlabel}}
     </div>
 {{/discarded}}
 
 {{^nocandidates}}
     {{#contenttruncated}}
-        <div class="alert alert-warning" role="status">
+        <div class="alert alert-warning" data-region="aiplacement-dimensions-notice">
             {{#str}} contenttruncatednotice, aiplacement_dimensions {{/str}}
         </div>
     {{/contenttruncated}}
 {{/nocandidates}}
 
 {{#undecodable}}
-    <div class="alert alert-danger" role="alert">
+    <div class="alert alert-danger" data-region="aiplacement-dimensions-notice">
         {{#str}} undecodablenotice, aiplacement_dimensions {{/str}}
     </div>
 {{/undecodable}}
 
 {{#suggestions.length}}
+    <p class="text-muted" data-region="aiplacement-dimensions-notice">{{foundlabel}}</p>
     <ul class="list-unstyled aiplacement-dimensions-suggestions">
         {{#suggestions}}
             <li class="form-check mb-2">
@@ -87,6 +97,7 @@
             </li>
         {{/suggestions}}
     </ul>
+    <p class="text-muted small">{{#str}} applyhint, aiplacement_dimensions {{/str}}</p>
     <button type="button" class="btn btn-primary" data-action="aiplacement-dimensions-apply">
         {{#str}} applybutton, aiplacement_dimensions {{/str}}
     </button>
@@ -96,10 +107,10 @@
     {{^undecodable}}
         {{^providererror}}
             {{#nocandidates}}
-                <p class="text-muted">{{#str}} nocandidates, aiplacement_dimensions {{/str}}</p>
+                <p class="text-muted" data-region="aiplacement-dimensions-notice">{{#str}} nocandidates, aiplacement_dimensions {{/str}}</p>
             {{/nocandidates}}
             {{^nocandidates}}
-                <p class="text-muted">{{#str}} nosuggestions, aiplacement_dimensions {{/str}}</p>
+                <p class="text-muted" data-region="aiplacement-dimensions-notice">{{#str}} nosuggestions, aiplacement_dimensions {{/str}}</p>
             {{/nocandidates}}
         {{/providererror}}
     {{/undecodable}}

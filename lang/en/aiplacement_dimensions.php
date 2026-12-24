@@ -26,20 +26,26 @@ defined('MOODLE_INTERNAL') || die();
 
 $string['appliedheading'] = 'Added to the course and selected below. Save the form to link them to this activity.';
 $string['applybutton'] = 'Add selected';
+$string['applyhint'] = 'Adding links the competencies to the course at once. They stay linked to the course even if you leave this form without saving.';
 $string['brancheslabel'] = 'Limit to these branches';
 $string['branchestruncated'] = 'Showing {$a->shown} of {$a->total} root competencies.';
 $string['contenttruncatednotice'] = 'The activity content was long, so only the first part of it was sent to the model.';
 $string['dimensions:suggest'] = 'Suggest competencies with AI';
 $string['discardednotice'] = 'The model returned {$a} answer(s) that could not be matched to a competency.';
 $string['error_actiondisabled'] = 'AI competency suggestions are turned off for this activity or course.';
+$string['error_nocontent'] = 'Write the activity description first. The suggestions are based on it.';
 $string['error_nosuchframework'] = 'That competency framework is not available.';
 $string['error_policynotaccepted'] = 'You need to accept the AI acceptable use policy before asking for suggestions.';
 $string['error_provider'] = 'The AI provider could not complete the request (code {$a}).';
 $string['error_toomanyroots'] = 'Too many competency branches were selected at once.';
 $string['failedheading'] = 'Could not be added:';
+$string['foundnotice'] = 'Suggestions found: {$a}.';
 $string['frameworklabel'] = 'Competency framework';
 $string['nocandidates'] = 'The selected framework has no competencies to classify against.';
+$string['noframeworks'] = 'There is no competency framework you can use here.';
 $string['nosuggestions'] = 'The model did not find a clear match in this framework.';
+$string['outcomeheading'] = 'Result';
+$string['pickersheading'] = 'Choose what to compare the activity with';
 $string['pluginname'] = 'AI competency suggestions';
 $string['privacy:metadata'] = 'The AI competency suggestions placement does not store any personal data. It sends the activity description and the names of the candidate competencies to the configured AI provider through the core AI subsystem, which records the request and its answer.';
 $string['promptinstruction'] = 'You are mapping educational content to competencies.
@@ -60,6 +66,11 @@ Rules:
 4) Return {"picks": []} if nothing clearly applies. An empty answer is a valid and useful answer.
 5) "confidence" is between 0 and 1. "why" is one short sentence naming the evidence in the content.';
 $string['runbutton'] = 'Suggest';
+$string['statusapplying'] = 'Adding the selected competencies.';
+$string['statusbranches'] = 'Loading the branches of the framework.';
+$string['statusopening'] = 'Loading the competency frameworks.';
+$string['statussuggesting'] = 'Asking the AI model for suggestions.';
 $string['suggestbutton'] = 'Suggest competencies with AI';
+$string['suggestionsheading'] = 'Suggested competencies';
 $string['truncatednotice'] = 'Only the first {$a->sent} of {$a->total} competencies were sent to the model.';
 $string['undecodablenotice'] = 'The AI provider replied, but its answer could not be read. Nothing was suggested. Try again.';

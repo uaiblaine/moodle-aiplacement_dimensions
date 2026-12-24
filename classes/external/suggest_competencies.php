@@ -48,16 +48,23 @@ class suggest_competencies extends external_api {
      */
     public static function execute_parameters(): external_function_parameters {
         return new external_function_parameters([
-            'cmid' => new external_value(PARAM_INT, 'Course module id, or 0 for an activity not yet created'),
-            'courseid' => new external_value(PARAM_INT, 'Course id'),
-            'frameworkid' => new external_value(PARAM_INT, 'Competency framework id'),
+            // A null passes an external value by default and would end in a TypeError on execute().
+            'cmid' => new external_value(
+                PARAM_INT,
+                'Course module id, or 0 for an activity not yet created',
+                VALUE_REQUIRED,
+                null,
+                NULL_NOT_ALLOWED
+            ),
+            'courseid' => new external_value(PARAM_INT, 'Course id', VALUE_REQUIRED, null, NULL_NOT_ALLOWED),
+            'frameworkid' => new external_value(PARAM_INT, 'Competency framework id', VALUE_REQUIRED, null, NULL_NOT_ALLOWED),
             'rootids' => new external_multiple_structure(
                 new external_value(PARAM_INT, 'Competency id whose subtree is in scope'),
                 'Chosen subtree roots; empty means the whole framework',
                 VALUE_DEFAULT,
                 []
             ),
-            'content' => new external_value(PARAM_RAW, 'Activity content to classify'),
+            'content' => new external_value(PARAM_RAW, 'Activity content to classify', VALUE_REQUIRED, null, NULL_NOT_ALLOWED),
         ]);
     }
 
@@ -176,12 +183,19 @@ class suggest_competencies extends external_api {
          * check would gate this service more weakly than the UI that calls it.
          */
         $framework = competency_framework::get_record(['id' => $params['frameworkid']]);
-        if (!$framework || !has_capability('moodle/competency:competencyview', $framework->get_context())) {
+        if (
+            !$framework
+            || !has_capability('moodle/competency:competencyview', $framework->get_context())
+            || !$framework->get('visible')
+        ) {
             /*
-             * One error for both cases on purpose. Distinguishing "does not exist" from
+             * A hidden framework is refused before the provider is asked, because
+             * \core_competency\api::add_competency_to_course() refuses every competency of it.
+             *
+             * One error for all the cases on purpose. Distinguishing "does not exist" from
              * "you may not read it" would let any editing teacher walk the id space and
              * learn which frameworks exist in categories they cannot see. The sibling
-             * local_dimensions picker collapses the same two cases for the same reason.
+             * local_dimensions picker collapses the first two cases for the same reason.
              */
             throw new \moodle_exception(
                 'error_nosuchframework',
@@ -189,13 +203,21 @@ class suggest_competencies extends external_api {
                 '',
                 null,
                 $framework
-                    ? 'framework not readable in context ' . $framework->get('contextid')
+                    ? 'framework hidden or not readable in context ' . $framework->get('contextid')
                     : 'no such framework id'
             );
         }
 
         $trimmed = \core_text::substr($params['content'], 0, self::MAX_CONTENT);
         $contenttruncated = \core_text::strlen($params['content']) > self::MAX_CONTENT;
+
+        /*
+         * Asked of what would be sent, so that a request with nothing to classify never reaches
+         * the provider. The editor posts an empty paragraph, or one holding a no-break space.
+         */
+        if (html_is_blank(str_replace(['&nbsp;', "\u{00A0}"], ' ', $trimmed))) {
+            throw new \moodle_exception('error_nocontent', 'aiplacement_dimensions');
+        }
 
         $rows = candidates::fetch($params['frameworkid'], $params['rootids']);
         $built = prompt::build($rows, $trimmed);
@@ -291,12 +313,17 @@ class suggest_competencies extends external_api {
         return new external_single_structure([
             'success' => new external_value(PARAM_BOOL, 'Whether the model was reached successfully'),
             'errorcode' => new external_value(PARAM_INT, 'Provider error code, zero when successful'),
-            'errormessage' => new external_value(PARAM_TEXT, 'Provider error message, empty when successful'),
+            /*
+             * Raw, as core stores, formats or receives them: a value PARAM_TEXT would change, such as
+             * an idnumber or a name with a less-than sign, fails the whole response after the provider
+             * was paid. The template and the module are the ones that escape them.
+             */
+            'errormessage' => new external_value(PARAM_RAW, 'Provider error message, empty when successful'),
             'suggestions' => new external_multiple_structure(
                 new external_single_structure([
                     'id' => new external_value(PARAM_INT, 'Competency id'),
-                    'idnumber' => new external_value(PARAM_TEXT, 'Competency idnumber'),
-                    'shortname' => new external_value(PARAM_TEXT, 'Competency shortname'),
+                    'idnumber' => new external_value(PARAM_RAW, 'Competency idnumber'),
+                    'shortname' => new external_value(PARAM_RAW, 'Competency shortname, plain text'),
                     'confidence' => new external_value(PARAM_FLOAT, 'Model confidence between 0 and 1'),
                     'why' => new external_value(PARAM_TEXT, 'One-sentence rationale'),
                 ]),

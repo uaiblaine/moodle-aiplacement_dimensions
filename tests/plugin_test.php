@@ -67,6 +67,8 @@ final class plugin_test extends \advanced_testcase {
         $this->assertStringContainsString('## What is sent to the AI provider', $readme);
         $content = number_format(\aiplacement_dimensions\external\suggest_competencies::MAX_CONTENT) . ' characters';
         $this->assertStringContainsString($content, $readme);
+        $this->assertStringNotContainsString('nothing is written to the course until', $readme);
+        $this->assertStringContainsString('links the competency to the course at once', $readme);
         $budget = 'at most ' . \aiplacement_dimensions\local\prompt::DEFAULT_BUDGET . ' of them';
         $this->assertStringContainsString($budget, $readme);
     }

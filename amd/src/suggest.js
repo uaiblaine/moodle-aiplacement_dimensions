@@ -28,8 +28,15 @@
  * @copyright  2026 Anderson Blaine
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-define(['core/ajax', 'core/templates', 'core/notification', 'core/str'],
-function(Ajax, Templates, Notification, Str) {
+define([
+    'core/ajax',
+    'core/templates',
+    'core/notification',
+    'core/str',
+    'core/custom_interaction_events',
+    'core_ai/policy',
+    'core_ai/policymodal'
+], function(Ajax, Templates, Notification, Str, CustomEvents, Policy, PolicyModal) {
 
     var SELECTORS = {
         LAUNCH: '[data-action="aiplacement-dimensions-suggest"]',
@@ -41,29 +48,203 @@ function(Ajax, Templates, Notification, Str) {
         FRAMEWORK: '[data-region="framework"]',
         BRANCH: '[data-region="branch"]',
         PICK: 'input[data-region="aiplacement-dimensions-pick"]',
+        HEADING: '[data-region="aiplacement-dimensions-heading"]',
+        NOTICE: '[data-region="aiplacement-dimensions-notice"]',
+        NOCONTENT: '[data-region="aiplacement-dimensions-nocontent"]',
+        STATUS: '[data-region="aiplacement-dimensions-status"]',
+        WAIT: '[data-region="aiplacement-dimensions-wait"]',
+        WAITING: '[data-aiplacement-dimensions-waiting]',
         COMPETENCIES: 'select[name="competencies[]"]'
     };
 
+    /** The operations of the drawer that wait for the server. */
+    var OPERATIONS = {
+        OPEN: 'open',
+        BRANCHES: 'branches',
+        SUGGEST: 'suggest',
+        APPLY: 'apply'
+    };
+
+    /** What counts as content without any text, as core's html_is_blank() has it. */
+    var CONTENT_ELEMENTS = 'img, object, applet, input, select, textarea, hr, iframe';
+
     /*
-     * Two monotonically increasing request tokens. Each guarded function bumps its
-     * own counter when it starts and captures that value; when its response
-     * arrives it only touches the DOM if the captured value still matches the
-     * counter, i.e. no newer call of the same kind has started since. This is
-     * what stops a slow, now-superseded response from overwriting what a later,
-     * faster response already rendered.
+     * The drawer body has one owner at a time. Every operation that will write to it takes a
+     * token when it starts, and only touches the DOM while its token is the current one.
+     * Opening, closing and changing the framework all take the ownership away from a request
+     * still in flight, whatever its kind: the answer for one framework must never replace the
+     * pickers of another.
      *
-     * branchRequestToken closes the gap the Task 6 review found in
-     * reloadBranches(): two rapid framework changes could let the slower
-     * response win and show one framework's branches under the other's
-     * selection. suggestRequestToken guards runSuggestion() the same way, since
-     * nothing disables the Suggest button while a request is in flight and a
-     * second click before the first response lands is the same race.
+     * pendingOperation names the operation being waited for, or is empty. It is what refuses a
+     * second click, since each suggestion request is one paid call to the provider. It is
+     * released with the token, on failure and on being superseded too, or the buttons would
+     * stay blocked.
      */
-    var branchRequestToken = 0;
-    var suggestRequestToken = 0;
+    var operationToken = 0;
+    var pendingOperation = '';
 
     /**
-     * Fetch the competency frameworks readable from the given context.
+     * Write to the live region that is on the page from the start.
+     *
+     * A status element inserted together with its text is not reliably announced, so progress
+     * and results are written here and not only drawn in the drawer.
+     *
+     * @param {String} text The text to announce, or an empty string to clear the region.
+     * @return {void}
+     */
+    var announce = function(text) {
+        var status = document.querySelector(SELECTORS.STATUS);
+        if (status) {
+            status.textContent = text;
+        }
+    };
+
+    /**
+     * Give the drawer back: drop the current operation and everything that shows it waiting.
+     *
+     * @return {void}
+     */
+    var release = function() {
+        operationToken++;
+        pendingOperation = '';
+        document.querySelectorAll(SELECTORS.WAIT).forEach(function(spinner) {
+            spinner.remove();
+        });
+        document.querySelectorAll(SELECTORS.WAITING).forEach(function(button) {
+            button.removeAttribute('data-aiplacement-dimensions-waiting');
+            button.removeAttribute('aria-disabled');
+            button.classList.remove('disabled');
+        });
+        document.querySelector(SELECTORS.BODY).removeAttribute('aria-busy');
+        announce('');
+    };
+
+    /**
+     * Start an operation, superseding the one in flight, and show it waiting.
+     *
+     * The button that waits keeps its place and its focus: it gets aria-disabled, never
+     * disabled, which would drop the keyboard focus. The handlers in init() refuse the click.
+     *
+     * @param {String} operation One of OPERATIONS.
+     * @param {String} selector The button that shows the wait.
+     * @param {Promise} progress Resolves to the sentence that says what is being waited for.
+     * @return {Number} The operation's token.
+     */
+    var begin = function(operation, selector, progress) {
+        release();
+        var token = operationToken;
+        pendingOperation = operation;
+        document.querySelector(SELECTORS.BODY).setAttribute('aria-busy', 'true');
+
+        var button = document.querySelector(selector);
+        if (button) {
+            var spinner = document.createElement('span');
+            spinner.className = 'spinner-border spinner-border-sm me-1';
+            spinner.setAttribute('aria-hidden', 'true');
+            spinner.setAttribute('data-region', 'aiplacement-dimensions-wait');
+            button.prepend(spinner);
+            button.setAttribute('data-aiplacement-dimensions-waiting', '');
+            button.setAttribute('aria-disabled', 'true');
+            button.classList.add('disabled');
+        }
+
+        progress.then(function(text) {
+            if (token === operationToken) {
+                announce(text);
+            }
+            return text;
+        }).catch(Notification.exception);
+
+        return token;
+    };
+
+    /**
+     * Release the drawer when an operation ends, and report its failure if it is still wanted.
+     *
+     * @param {Number} token The operation's token.
+     * @param {Promise} operation The operation.
+     * @return {Promise} Resolves when the operation has ended, and never rejects.
+     */
+    var settle = function(token, operation) {
+        return operation.then(function() {
+            // An operation that drew its result has released the drawer already.
+            if (token === operationToken) {
+                release();
+            }
+            return true;
+        }).catch(function(error) {
+            if (token !== operationToken) {
+                // Nobody is waiting for it any more.
+                return false;
+            }
+            release();
+            Notification.exception(error);
+            return false;
+        });
+    };
+
+    /**
+     * Replace the drawer body with the result of an operation and reveal the drawer.
+     *
+     * The focus moves to the new body's heading, since the button that was pressed went away
+     * with the old one. It stays where it is when the user has gone on to another field.
+     *
+     * @param {Object} rendered The html and js of the template.
+     * @param {String} errormessage Provider text for the empty error region, if the body has one.
+     * @return {Object} The rendered template.
+     */
+    var showBody = function(rendered, errormessage) {
+        var drawer = document.querySelector(SELECTORS.DRAWER);
+        var body = document.querySelector(SELECTORS.BODY);
+        var launch = document.querySelector(SELECTORS.LAUNCH);
+        var focused = document.activeElement;
+        var follows = !focused || focused === document.body || focused === launch || drawer.contains(focused);
+
+        release();
+        body.innerHTML = rendered.html;
+        Templates.runTemplateJS(rendered.js);
+        var errorRegion = body.querySelector('[data-region="aiplacement-dimensions-providererror"]');
+        if (errorRegion) {
+            errorRegion.textContent = errormessage || '';
+        }
+        drawer.hidden = false;
+        launch.setAttribute('aria-expanded', 'true');
+
+        if (follows) {
+            body.querySelector(SELECTORS.HEADING).focus();
+        }
+        announce(Array.prototype.map.call(
+            body.querySelectorAll(SELECTORS.NOTICE + ', [data-region="aiplacement-dimensions-providererror"]'),
+            function(notice) {
+                return notice.textContent.replace(/\s+/g, ' ').trim();
+            }
+        ).join(' '));
+        return rendered;
+    };
+
+    /**
+     * Hide the drawer and return the focus to the button that opened it.
+     *
+     * A request in flight is dropped, except the one that is adding competencies: its result is
+     * already happening, so it still gets shown.
+     *
+     * @return {void}
+     */
+    var closeDrawer = function() {
+        if (pendingOperation !== OPERATIONS.APPLY) {
+            release();
+        }
+        document.querySelector(SELECTORS.DRAWER).hidden = true;
+        var launch = document.querySelector(SELECTORS.LAUNCH);
+        launch.setAttribute('aria-expanded', 'false');
+        launch.focus();
+    };
+
+    /**
+     * Fetch the visible competency frameworks readable from the given context.
+     *
+     * Core refuses to add a competency of a hidden framework to a course, so a hidden one is
+     * not offered, as in core's own competency picker.
      *
      * @param {Number} contextId The activity or course context id.
      * @return {Promise} Resolves to the array of framework records (id, shortname, ...).
@@ -73,7 +254,8 @@ function(Ajax, Templates, Notification, Str) {
             methodname: 'core_competency_list_competency_frameworks',
             args: {
                 context: {contextid: contextId},
-                includes: 'parents'
+                includes: 'parents',
+                onlyvisible: true
             }
         }])[0];
     };
@@ -118,14 +300,16 @@ function(Ajax, Templates, Notification, Str) {
      * including the truncation notice fields consumed by the pickers template.
      *
      * @param {Array} frameworks The framework records to list in the select.
+     * @param {Boolean} hasFrameworks Whether there is a framework to choose at all.
      * @param {Array} branches The root competency nodes of the selected framework.
      * @param {Number} branchesTotal The true count of root competencies on the server.
      * @param {String} truncatedNotice The notice {@see loadBranchesNotice} resolved to.
      * @return {Object} The pickers template context.
      */
-    var buildPickersContext = function(frameworks, branches, branchesTotal, truncatedNotice) {
+    var buildPickersContext = function(frameworks, hasFrameworks, branches, branchesTotal, truncatedNotice) {
         return {
             frameworks: frameworks,
+            hasframeworks: hasFrameworks,
             branches: branches,
             branchestruncated: branchesTotal > branches.length,
             branchestruncatedlabel: truncatedNotice
@@ -142,65 +326,60 @@ function(Ajax, Templates, Notification, Str) {
      * tag while still inserting its children, leaving the wrapper, and any selector on it,
      * absent from the DOM with no error anywhere. See the comment in pickers.mustache.
      *
+     * @param {Number} token The token of the opening operation.
      * @param {Array} frameworks The framework records to list in the select.
      * @param {Array} branches The root competency nodes of the selected framework.
      * @param {Number} branchesTotal The true count of root competencies on the server.
-     * @return {Promise} Resolves once the pickers are in the drawer.
+     * @return {Promise} Resolves once the pickers are in the drawer, or without touching the
+     *                    DOM if superseded.
      */
-    var renderPickers = function(frameworks, branches, branchesTotal) {
+    var renderPickers = function(token, frameworks, branches, branchesTotal) {
         return loadBranchesNotice(branches.length, branchesTotal).then(function(notice) {
             return Templates.renderForPromise(
                 'aiplacement_dimensions/pickers',
-                buildPickersContext(frameworks, branches, branchesTotal, notice)
+                buildPickersContext(frameworks, frameworks.length > 0, branches, branchesTotal, notice)
             );
         }).then(function(rendered) {
-            document.querySelector(SELECTORS.DRAWER).hidden = false;
-            document.querySelector(SELECTORS.BODY).innerHTML = rendered.html;
-            Templates.runTemplateJS(rendered.js);
-            return rendered;
+            return token === operationToken ? showBody(rendered) : rendered;
         });
     };
 
     /**
      * Re-render only the branch fieldset for the framework just chosen in the select,
-     * leaving the framework select itself untouched so the user's choice and scroll
-     * position survive the reload.
+     * leaving the framework select itself, and the focus on it, untouched.
      *
-     * Bumps branchRequestToken and only writes to the DOM if no later call has
-     * started in the meantime, so two rapid framework changes can never let the
-     * slower response win and mismatch the select (see the module-level comment
-     * on the token variables).
+     * The old fieldset goes at once: until the new one arrives, its boxes are branches of
+     * another framework.
      *
+     * @param {Number} token The token of the operation.
      * @param {Number} frameworkId The competency framework id chosen in the select.
      * @return {Promise} Resolves once the branch fieldset has been re-rendered, or
      *                    resolves without touching the DOM if superseded.
      */
-    var reloadBranches = function(frameworkId) {
-        var token = ++branchRequestToken;
+    var reloadBranches = function(token, frameworkId) {
         var structure = null;
+        var body = document.querySelector(SELECTORS.BODY);
+        var oldfieldset = body.querySelector('fieldset');
+        if (oldfieldset) {
+            oldfieldset.remove();
+        }
         return loadBranches(frameworkId).then(function(loaded) {
             structure = loaded;
             return loadBranchesNotice(structure.items.length, structure.total);
         }).then(function(notice) {
             return Templates.renderForPromise(
                 'aiplacement_dimensions/pickers',
-                buildPickersContext([], structure.items, structure.total, notice)
+                buildPickersContext([], true, structure.items, structure.total, notice)
             );
         }).then(function(rendered) {
-            if (token !== branchRequestToken) {
-                // A newer framework change started while this request was in flight.
+            if (token !== operationToken) {
                 return rendered;
             }
             var container = document.createElement('div');
             container.innerHTML = rendered.html;
             var newfieldset = container.querySelector('fieldset');
-            var body = document.querySelector(SELECTORS.BODY);
-            var oldfieldset = body.querySelector('fieldset');
-            if (oldfieldset) {
-                oldfieldset.remove();
-            }
             if (newfieldset) {
-                body.querySelector(SELECTORS.RUN).insertAdjacentElement('beforebegin', newfieldset);
+                body.querySelector(SELECTORS.NOCONTENT).insertAdjacentElement('beforebegin', newfieldset);
             }
             Templates.runTemplateJS(rendered.js);
             return rendered;
@@ -214,17 +393,56 @@ function(Ajax, Templates, Notification, Str) {
      * different framework from the select re-fetches and re-renders its branches
      * through the change listener bound once in init().
      *
+     * @param {Number} token The token of the operation.
      * @param {Number} contextId The activity or course context id.
      * @return {Promise} Resolves once the pickers are in the drawer.
      */
-    var openPickers = function(contextId) {
+    var openPickers = function(token, contextId) {
         var frameworks = [];
         return loadFrameworks(contextId).then(function(loadedframeworks) {
             frameworks = loadedframeworks;
             return frameworks.length ? loadBranches(frameworks[0].id) : {items: [], total: 0};
         }).then(function(structure) {
-            return renderPickers(frameworks, structure.items, structure.total);
+            return renderPickers(token, frameworks, structure.items, structure.total);
         });
+    };
+
+    /**
+     * Show core's AI usage policy, and open the drawer when the user accepts it.
+     *
+     * The dialogue is the one core's own placements use. It records the acceptance itself,
+     * without telling when it is stored, which is why the policy is asked for here, before the
+     * pickers, and not in front of the suggestion request that the server refuses without it.
+     *
+     * @param {Number} contextId The activity or course context id.
+     * @return {Promise} Resolves once the dialogue is on the page.
+     */
+    var askForPolicy = function(contextId) {
+        return PolicyModal.create({
+            returnElement: document.querySelector(SELECTORS.LAUNCH)
+        }).then(function(modal) {
+            modal.getModal().on(CustomEvents.events.activate, modal.getActionSelector('save'), function() {
+                launchDrawer(contextId);
+            });
+            return modal;
+        });
+    };
+
+    /**
+     * Open the drawer, asking first for the acceptance of the AI usage policy when it is missing.
+     *
+     * @param {Number} contextId The activity or course context id.
+     * @return {Promise} Resolves once the pickers, or the policy, are on the page.
+     */
+    var launchDrawer = function(contextId) {
+        var token = begin(
+            OPERATIONS.OPEN,
+            SELECTORS.LAUNCH,
+            Str.get_string('statusopening', 'aiplacement_dimensions')
+        );
+        return settle(token, Policy.getPolicyStatus(M.cfg.userId).then(function(accepted) {
+            return accepted ? openPickers(token, contextId) : askForPolicy(contextId);
+        }));
     };
 
     /**
@@ -242,19 +460,60 @@ function(Ajax, Templates, Notification, Str) {
     };
 
     /**
-     * Fetch the sentences of the truncation and discard notices the response asks for.
+     * Whether the description holds nothing to classify once its markup is taken away.
+     *
+     * The editor sends an empty paragraph for an empty description. The service asks the same
+     * question of what it receives; this only saves the request.
+     *
+     * @param {String} content The description, as HTML.
+     * @return {Boolean} True when there is neither text nor an element that is content by itself.
+     */
+    var isBlank = function(content) {
+        var parsed = new DOMParser().parseFromString(content, 'text/html').body;
+        return parsed.textContent.trim() === '' && !parsed.querySelector(CONTENT_ELEMENTS);
+    };
+
+    /**
+     * Say in the pickers that the description has to be written first.
+     *
+     * @return {Promise} Resolves once the sentence is shown.
+     */
+    var showNoContent = function() {
+        var token = operationToken;
+        announce('');
+        return Str.get_string('error_nocontent', 'aiplacement_dimensions').then(function(text) {
+            var region = document.querySelector(SELECTORS.NOCONTENT);
+            if (token === operationToken && region) {
+                region.textContent = text;
+                region.hidden = false;
+                announce(text);
+            }
+            return text;
+        });
+    };
+
+    /**
+     * Fetch the sentences of the count, truncation and discard notices the response asks for.
      *
      * They are built here from the response's integers and printed by the template with a
      * double stash: handing the numbers to the template's string helper would print the
      * lang string unescaped (fleet D200).
      *
      * @param {Object} response The web service response.
-     * @return {Promise} Resolves to {truncated: String, discarded: String}, an empty string
+     * @return {Promise} Resolves to {found: String, truncated: String, discarded: String}, an empty string
      *                    for a notice the response does not call for.
      */
     var loadNotices = function(response) {
         var names = [];
         var requests = [];
+        if (response.suggestions.length) {
+            names.push('found');
+            requests.push({
+                key: 'foundnotice',
+                component: 'aiplacement_dimensions',
+                param: response.suggestions.length
+            });
+        }
         if (response.truncated) {
             names.push('truncated');
             requests.push({
@@ -271,7 +530,7 @@ function(Ajax, Templates, Notification, Str) {
                 param: response.discarded
             });
         }
-        var notices = {truncated: '', discarded: ''};
+        var notices = {found: '', truncated: '', discarded: ''};
         if (!requests.length) {
             return Promise.resolve(notices);
         }
@@ -294,7 +553,7 @@ function(Ajax, Templates, Notification, Str) {
      * then failed, and the user should still be told that.
      *
      * @param {Object} response The web service response.
-     * @param {Object} notices The truncated and discarded sentences {@see loadNotices} resolved to.
+     * @param {Object} notices The found, truncated and discarded sentences {@see loadNotices} resolved to.
      * @return {Object} The template context for aiplacement_dimensions/suggestions.
      */
     var buildSuggestionsContext = function(response, notices) {
@@ -302,6 +561,7 @@ function(Ajax, Templates, Notification, Str) {
             suggestions: (response.suggestions || []).map(function(suggestion) {
                 return Object.assign({}, suggestion, {json: JSON.stringify(suggestion)});
             }),
+            foundlabel: notices.found,
             discarded: response.discarded,
             discardedlabel: notices.discarded,
             undecodable: response.undecodable,
@@ -324,10 +584,9 @@ function(Ajax, Templates, Notification, Str) {
     /**
      * Ask the model and render the resolved suggestions.
      *
-     * Bumps suggestRequestToken and only writes to the DOM if no later Suggest
-     * click has started in the meantime, for the same reason reloadBranches()
-     * guards itself: nothing here disables the Run button while the request is
-     * in flight, so a second click before the first response lands is a real race.
+     * One request at a time: init() refuses a click while one is in flight, because each is a
+     * paid call to the provider. The answer is drawn only while the token is current, so one
+     * that arrives after the user went back to the pickers is dropped.
      *
      * On a provider failure, the message shown is the provider's own errormessage
      * when the service returned one (e.g. the translated core_ai default message,
@@ -341,13 +600,14 @@ function(Ajax, Templates, Notification, Str) {
      * through the closures declared at the top of this function instead of being
      * resolved from inside another .then()'s callback body.
      *
+     * @param {Number} token The token of the operation.
      * @param {Number} cmId The course module id, or 0 for an activity not yet created.
      * @param {Number} courseId The course id.
+     * @param {String} content The activity description.
      * @return {Promise} Resolves when the suggestions are rendered, or resolves
      *                    without touching the DOM if superseded.
      */
-    var runSuggestion = function(cmId, courseId) {
-        var token = ++suggestRequestToken;
+    var runSuggestion = function(token, cmId, courseId, content) {
         var frameworkSelect = document.querySelector(SELECTORS.FRAMEWORK);
         var branches = Array.prototype.slice.call(
             document.querySelectorAll(SELECTORS.BRANCH + ':checked')
@@ -368,11 +628,11 @@ function(Ajax, Templates, Notification, Str) {
                 courseid: courseId,
                 frameworkid: parseInt(frameworkSelect.value, 10),
                 rootids: branches,
-                content: readContent()
+                content: content
             }
         }])[0].then(function(ajaxresponse) {
             response = ajaxresponse;
-            if (token !== suggestRequestToken || response.success) {
+            if (token !== operationToken || response.success) {
                 // Superseded, or nothing to resolve: either way there is no
                 // provider error message to fetch.
                 return '';
@@ -383,13 +643,13 @@ function(Ajax, Templates, Notification, Str) {
             return Str.get_string('error_provider', 'aiplacement_dimensions', response.errorcode);
         }).then(function(resolvedmessage) {
             errormessage = resolvedmessage;
-            if (token !== suggestRequestToken) {
-                // A newer Suggest click started while this request was in flight.
+            if (token !== operationToken) {
+                // The drawer was reopened, closed or superseded while this request was in flight.
                 return response;
             }
             return loadNotices(response);
         }).then(function(notices) {
-            if (token !== suggestRequestToken) {
+            if (token !== operationToken) {
                 return notices;
             }
             return Templates.renderForPromise(
@@ -397,21 +657,10 @@ function(Ajax, Templates, Notification, Str) {
                 buildSuggestionsContext(response, notices)
             );
         }).then(function(rendered) {
-            if (token !== suggestRequestToken) {
+            if (token !== operationToken) {
                 return rendered;
             }
-            var body = document.querySelector(SELECTORS.BODY);
-            body.innerHTML = rendered.html;
-            Templates.runTemplateJS(rendered.js);
-            if (!response.success) {
-                var errorRegion = body.querySelector(
-                    '[data-region="aiplacement-dimensions-providererror"]'
-                );
-                if (errorRegion) {
-                    errorRegion.textContent = errormessage;
-                }
-            }
-            return rendered;
+            return showBody(rendered, errormessage);
         });
     };
 
@@ -569,9 +818,7 @@ function(Ajax, Templates, Notification, Str) {
                 return r.pick;
             })
         }).then(function(rendered) {
-            document.querySelector(SELECTORS.BODY).innerHTML = rendered.html;
-            Templates.runTemplateJS(rendered.js);
-            return rendered;
+            return showBody(rendered);
         });
     };
 
@@ -585,6 +832,11 @@ function(Ajax, Templates, Notification, Str) {
          * @return {void}
          */
         init: function(cmId, courseId, contextId) {
+            var launch = document.querySelector(SELECTORS.LAUNCH);
+            if (launch) {
+                launch.setAttribute('aria-controls', document.querySelector(SELECTORS.DRAWER).id);
+            }
+
             /*
              * CmId, courseId and contextId are captured in this closure on purpose.
              * The click handler below is a plain function, so `this` inside it
@@ -594,27 +846,50 @@ function(Ajax, Templates, Notification, Str) {
             document.addEventListener('click', function(e) {
                 if (e.target.closest(SELECTORS.LAUNCH)) {
                     e.preventDefault();
-                    openPickers(contextId).catch(Notification.exception);
+                    // A suggestion in flight gives way to the pickers; the other two finish first.
+                    if (pendingOperation !== OPERATIONS.OPEN && pendingOperation !== OPERATIONS.APPLY) {
+                        launchDrawer(contextId);
+                    }
                     return;
                 }
 
                 if (e.target.closest(SELECTORS.CLOSE)) {
                     e.preventDefault();
-                    document.querySelector(SELECTORS.DRAWER).hidden = true;
+                    closeDrawer();
                     return;
                 }
 
                 if (e.target.closest(SELECTORS.RUN)) {
                     e.preventDefault();
-                    runSuggestion(cmId, courseId).catch(Notification.exception);
+                    if (pendingOperation) {
+                        return;
+                    }
+                    var content = readContent();
+                    if (isBlank(content)) {
+                        showNoContent().catch(Notification.exception);
+                        return;
+                    }
+                    document.querySelector(SELECTORS.NOCONTENT).hidden = true;
+                    var suggesttoken = begin(
+                        OPERATIONS.SUGGEST,
+                        SELECTORS.RUN,
+                        Str.get_string('statussuggesting', 'aiplacement_dimensions')
+                    );
+                    settle(suggesttoken, runSuggestion(suggesttoken, cmId, courseId, content));
                     return;
                 }
 
                 if (e.target.closest(SELECTORS.APPLY)) {
                     e.preventDefault();
-                    applyPicks(courseId).then(function(results) {
-                        return showOutcome(results);
-                    }).catch(Notification.exception);
+                    if (pendingOperation) {
+                        return;
+                    }
+                    var applytoken = begin(
+                        OPERATIONS.APPLY,
+                        SELECTORS.APPLY,
+                        Str.get_string('statusapplying', 'aiplacement_dimensions')
+                    );
+                    settle(applytoken, applyPicks(courseId).then(showOutcome));
                     return;
                 }
             }, false);
@@ -637,7 +912,12 @@ function(Ajax, Templates, Notification, Str) {
                 if (!frameworkId) {
                     return;
                 }
-                reloadBranches(frameworkId).catch(Notification.exception);
+                var token = begin(
+                    OPERATIONS.BRANCHES,
+                    SELECTORS.RUN,
+                    Str.get_string('statusbranches', 'aiplacement_dimensions')
+                );
+                settle(token, reloadBranches(token, frameworkId));
             }, false);
         }
     };

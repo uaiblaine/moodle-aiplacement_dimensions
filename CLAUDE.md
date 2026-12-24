@@ -125,9 +125,29 @@ in the contract and never renders is this codebase's dominant defect: `undecodab
 When you add a key, render it or delete it. When you touch the response, enumerate all ten against
 the template and the JS before you hand the work over.
 
+Every notice of the drawer body also reaches a screen reader: mark its element with
+`data-region="aiplacement-dimensions-notice"` and `showBody()` copies the text to the status region
+of `button.mustache`. A live role on the notice itself does nothing reliable, because the element
+arrives together with its text.
+
 Watch for combinations that contradict: `contenttruncated` is computed before the candidate fetch,
 so it is gated on `{{^nocandidates}}` — otherwise the UI claims content "was sent to the model" on
 a path where the provider is never called.
+
+## One owner of the drawer body
+
+Every request of `suggest.js` that writes to the drawer takes the single `operationToken` through
+`begin()` and draws only while it is current. One counter per kind of request let a late suggestion
+for one framework replace the pickers reopened for another. `begin()` also marks the pressed button
+`aria-disabled` (never `disabled`, which drops the keyboard focus), and `release()` undoes it on
+success, failure and supersession alike. `showBody()` moves the focus to the body's heading, so all
+three body templates carry one, and leaves it alone when the user has gone on to another field.
+Adding is the one operation nothing supersedes: its links are being written, so its result is shown
+even if the drawer was closed meanwhile.
+
+The AI usage policy is asked for at the launch button, not in front of the suggestion request:
+`core_ai/policymodal` stores the acceptance without telling when it is done, and the server refuses
+a request that overtakes it.
 
 ## APIs verified against core — do not re-derive, do not probe
 
@@ -258,13 +278,12 @@ the button will not appear until an admin enables the placement and configures a
 
 Recorded so nobody rediscovers them as bugs:
 
-- **The apply-then-save path has no automated browser coverage.** `\core\di::set()` cannot cross
-  the boundary between the Behat CLI process and the browser-driven site process, and core did not
-  solve this for its own placement either. Covered at the service level by PHPUnit; the browser
-  path awaits verification against a real site with a real provider.
+- **Behat answers the suggestion request in the browser** (`behat_aiplacement_dimensions.php`),
+  because `\core\di::set()` cannot cross the boundary between the Behat CLI process and the
+  browser-driven site process. The service is covered by PHPUnit; saving the form after Apply, and
+  the whole path with a real provider, have no automated coverage.
 - `confidence` is returned, prompted for and tested, but nothing displays it or orders by it.
   Display it or stop asking for it.
-- No empty state when the site has no readable frameworks, or when the activity has no content.
 - `readContent()` carries two selectors that cannot match. It works because TinyMCE writes the
   textarea on blur and the Suggest click blurs it — a load-bearing dependency worth a comment.
 - `MAX_SPANS = 20` bounds the unfenced brace-scan only; fenced paths are uncapped.
